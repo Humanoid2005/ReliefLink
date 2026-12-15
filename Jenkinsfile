@@ -35,10 +35,14 @@ pipeline {
         timeout(time: 90, unit: 'MINUTES')
     }
 
+    triggers {
+        githubPush()
+    }
+
     parameters {
-        booleanParam(name: 'RUN_TESTS', defaultValue: false,
+        booleanParam(name: 'RUN_TESTS', defaultValue: true,
                 description: 'Run unit and integration tests and verify deployments in disposable Minikube')
-        booleanParam(name: 'SONAR', defaultValue: false,
+        booleanParam(name: 'SONAR', defaultValue: true,
                 description: 'Run coverage tests and enforce the SonarQube quality gates')
         booleanParam(name: 'PUSH_IMAGES', defaultValue: true,
                 description: 'Push the images to Docker Hub')
@@ -273,7 +277,7 @@ pipeline {
             }
         }
 
-        stage('Open ReliefLink on localhost:8088') {
+        stage('Open ReliefLink, Grafana and Prometheus') {
             when { expression { params.PUSH_IMAGES && params.DEPLOY } }
             steps {
                 sh 'bash deploy/forward-client.sh "$RELIEFLINK_CI_DIR"'
@@ -303,33 +307,37 @@ pipeline {
                             withEnv(["RELIEFLINK_BUILD_RESULT=${result}", "RELIEFLINK_DEPLOYED=${deployed}"]) {
                                 // Keep the mailer available even when SCM checkout fails.
                                 sh(label: 'Send build email', script: '''
-                                    /opt/homebrew/bin/python3 - <<'PY'
-                                    import os
-                                    import smtplib
-                                    import ssl
-                                    from email.message import EmailMessage
-
-                                    address = os.environ["SMTP_USER"]
-                                    build = os.environ["BUILD_NUMBER"]
-                                    result = os.environ["RELIEFLINK_BUILD_RESULT"]
-                                    console_url = os.environ["BUILD_URL"].rstrip("/") + "/console"
-
-                                    message = EmailMessage()
-                                    message["From"] = address
-                                    message["To"] = address
-                                    message["Subject"] = f"ReliefLink build #{build}: {result}"
-                                    body = [f"ReliefLink build #{build} finished with status {result}.",
-                                            f"Jenkins console: {console_url}"]
-                                    if os.environ["RELIEFLINK_DEPLOYED"] == "true":
-                                        body.append("App on the Jenkins Mac: http://localhost:8088")
-                                    message.set_content("\\n".join(body))
-
-                                    with smtplib.SMTP_SSL("smtp.gmail.com", 465, context=ssl.create_default_context(),
-                                                          timeout=20) as smtp:
-                                        smtp.login(address, os.environ["SMTP_PASSWORD"])
-                                        smtp.send_message(message)
-                                    PY
-                                '''.stripIndent())
+                                    |/opt/homebrew/bin/python3 - <<'PY'
+                                    |import os
+                                    |import smtplib
+                                    |import ssl
+                                    |from email.message import EmailMessage
+                                    |
+                                    |address = os.environ["SMTP_USER"]
+                                    |build = os.environ["BUILD_NUMBER"]
+                                    |result = os.environ["RELIEFLINK_BUILD_RESULT"]
+                                    |console_url = os.environ["BUILD_URL"].rstrip("/") + "/console"
+                                    |
+                                    |message = EmailMessage()
+                                    |message["From"] = address
+                                    |message["To"] = address
+                                    |message["Subject"] = f"ReliefLink build #{build}: {result}"
+                                    |body = [f"ReliefLink build #{build} finished with status {result}.",
+                                    |        f"Jenkins console: {console_url}"]
+                                    |if os.environ["RELIEFLINK_DEPLOYED"] == "true":
+                                    |    body.extend([
+                                    |        "ReliefLink on the Jenkins Mac: http://localhost:8088",
+                                    |        "Grafana: http://localhost:3000",
+                                    |        "Prometheus: http://localhost:9090",
+                                    |    ])
+                                    |message.set_content("\\n".join(body))
+                                    |
+                                    |with smtplib.SMTP_SSL("smtp.gmail.com", 465, context=ssl.create_default_context(),
+                                    |                      timeout=20) as smtp:
+                                    |    smtp.login(address, os.environ["SMTP_PASSWORD"])
+                                    |    smtp.send_message(message)
+                                    |PY
+                                '''.stripMargin())
                             }
                         }
                     }
