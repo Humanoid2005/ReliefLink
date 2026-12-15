@@ -29,7 +29,7 @@ pipeline {
 
     environment {
         REGISTRY = 'iharshsinha'
-        MINIKUBE_PROFILE = 'minikube'
+        MINIKUBE_PROFILE = 'relieflink-ci'
         IMAGE_TAG = "${env.BUILD_NUMBER}"
         APP_HOST = 'relieflink.local' // app_host in deploy/ansible/group_vars/all.yml
     }
