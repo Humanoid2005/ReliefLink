@@ -1,4 +1,4 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1540 800" font-family="Inter, Segoe UI, Helvetica, Arial, sans-serif">
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 80 1540 705" font-family="Inter, Segoe UI, Helvetica, Arial, sans-serif">
   <defs>
     <marker id="arrow" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
       <path d="M0,0 L10,5 L0,10 z" fill="#475569"/>
@@ -19,10 +19,7 @@
     </style>
   </defs>
 
-  <rect width="1540" height="800" fill="#ffffff"/>
-
-  <text x="30" y="44" class="title">ReliefLink architecture</text>
-  <text x="30" y="68" class="subtitle">Stateless services scale horizontally; the storage tier is sharded and replicated behind a single Coordinator</text>
+  <rect x="0" y="80" width="1540" height="705" fill="#ffffff"/>
 
   <!-- Kubernetes cluster boundary -->
   <rect x="205" y="92" width="1315" height="680" rx="16" fill="#f8fafc" stroke="#94a3b8" stroke-width="1.5" stroke-dasharray="8 6"/>
@@ -79,9 +76,9 @@
   <text x="707" y="314" text-anchor="middle" class="s">/requests /tasks /handovers</text>
   <text x="707" y="330" text-anchor="middle" class="s">×2–4 · :8083</text>
 
-  <!-- RabbitMQ -->
-  <rect x="640" y="390" width="135" height="70" rx="10" fill="#ffedd5" stroke="#c2410c" stroke-width="1.5"/>
-  <text x="707" y="420" text-anchor="middle" class="h">RabbitMQ</text>
+  <!-- Message Queue -->
+  <rect x="627" y="390" width="160" height="70" rx="10" fill="#ffedd5" stroke="#c2410c" stroke-width="1.5"/>
+  <text x="707" y="420" text-anchor="middle" class="h">Message Queue</text>
   <text x="707" y="440" text-anchor="middle" class="s">events · retry queues</text>
 
   <!-- Notification Service -->
@@ -91,7 +88,7 @@
   <text x="707" y="574" text-anchor="middle" class="s">/events (SSE) /tracking (WebSocket)</text>
   <text x="707" y="590" text-anchor="middle" class="s">×2–4 · :8085</text>
 
-  <!-- Request -> RabbitMQ -> Notification -->
+  <!-- Request -> Message Queue -> Notification -->
   <path d="M707,340 L707,388" class="line-mq" marker-end="url(#arrow-mq)"/>
   <text x="715" y="370" class="lbl-mq">request.created</text>
   <path d="M707,460 L707,508" class="line-mq" marker-end="url(#arrow-mq)"/>
@@ -104,11 +101,11 @@
   <text x="942" y="443" text-anchor="middle" class="t">stock + volunteer</text>
   <text x="942" y="460" text-anchor="middle" class="s">×2–4 · :8084</text>
 
-  <!-- RabbitMQ <-> Matching -->
-  <path d="M775,412 L853,412" class="line-mq" marker-end="url(#arrow-mq)"/>
-  <text x="814" y="404" text-anchor="middle" class="lbl-mq">consume</text>
-  <path d="M855,440 L777,440" class="line-mq" marker-end="url(#arrow-mq)"/>
-  <text x="814" y="456" text-anchor="middle" class="lbl-mq">retry · notify</text>
+  <!-- Message Queue <-> Matching -->
+  <path d="M787,412 L853,412" class="line-mq" marker-end="url(#arrow-mq)"/>
+  <text x="820" y="404" text-anchor="middle" class="lbl-mq">consume</text>
+  <path d="M855,440 L789,440" class="line-mq" marker-end="url(#arrow-mq)"/>
+  <text x="820" y="456" text-anchor="middle" class="lbl-mq">retry · notify</text>
 
   <!-- Coordinator -->
   <rect x="1085" y="120" width="150" height="480" rx="12" fill="#ede9fe" stroke="#7c3aed" stroke-width="1.5"/>
@@ -159,19 +156,13 @@
   <path d="M1235,510 L1303,510" class="line" marker-end="url(#arrow)"/>
   <text x="1269" y="232" text-anchor="middle" class="lbl">route</text>
 
-  <!-- MongoDB -->
-  <rect x="1290" y="660" width="210" height="80" rx="12" fill="#ede9fe" stroke="#7c3aed" stroke-width="1.5"/>
-  <text x="1395" y="692" text-anchor="middle" class="h">MongoDB</text>
-  <text x="1395" y="712" text-anchor="middle" class="s">one database per storage node</text>
-  <path d="M1395,600 L1395,658" class="line" marker-end="url(#arrow)"/>
-
   <!-- Legend -->
   <g transform="translate(225,660)">
     <rect x="0" y="0" width="360" height="92" rx="10" fill="#ffffff" stroke="#e2e8f0"/>
     <path d="M18,28 L70,28" class="line" marker-end="url(#arrow)"/>
     <text x="82" y="32" class="t">HTTP (synchronous)</text>
     <path d="M18,58 L70,58" class="line-mq" marker-end="url(#arrow-mq)"/>
-    <text x="82" y="62" class="t">messages via RabbitMQ (asynchronous)</text>
+    <text x="82" y="62" class="t">messages via the message queue (asynchronous)</text>
     <text x="18" y="83" class="s">×2–4 = autoscaled replicas (HPA)</text>
   </g>
 </svg>
