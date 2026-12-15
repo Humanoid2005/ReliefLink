@@ -42,7 +42,7 @@ public record AppProperties(@Valid @NotNull Coordinator coordinator,
     /**
      * The matching rules: how long to keep searching before UNFULFILLED, when a volunteer's
      * reported position is too old to trust, how many resources one delivery may collect from,
-     * and the pickup OTP's length.
+     * and the pickup OTP's length. new comment to push
      */
     public record Matching(@NotNull Duration matchWindow,
                            @NotNull Duration locationStale,
