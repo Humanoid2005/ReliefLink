@@ -2,7 +2,7 @@
   hosts: local
   gather_facts: false
   vars_files:
-    - secrets.yml
+    - "{{ relieflink_vault_file | default('secrets.yml') }}"
   roles:
     - cluster
     - secrets
