@@ -35,7 +35,7 @@ pipeline {
     }
 
     parameters {
-        booleanParam(name: 'SONAR', defaultValue: false,
+        booleanParam(name: 'SONAR', defaultValue: true,
                 description: 'Send the code to SonarQube (localhost:9000) and fail on its quality gates')
         booleanParam(name: 'PUSH_IMAGES', defaultValue: true,
                 description: 'Push the images to Docker Hub')
@@ -133,7 +133,10 @@ pipeline {
             when { expression { params.SONAR } }
             steps {
                 withCredentials([string(credentialsId: 'sonar-token', variable: 'SONAR_TOKEN')]) {
-                    sh 'secops/scan.sh sonar'
+                    sh '''
+                        docker compose -f local-setup/infra.compose.yml --profile secops up -d --wait sonarqube
+                        secops/scan.sh sonar
+                    '''
                 }
             }
         }
