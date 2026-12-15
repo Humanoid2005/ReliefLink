@@ -23,6 +23,8 @@ GOBIN="$(go env GOPATH 2>/dev/null)/bin"
 GO_MODULES=(storage-coordinator-service storage-node)
 SPRING_SERVICES=(resource-service request-service matching-service notification-service)
 SONAR_HOST_URL="${SONAR_HOST_URL:-http://localhost:9000}"
+SONAR_SCANNER_NETWORK="${SONAR_SCANNER_NETWORK:-relieflink-local_default}"
+SONAR_SCANNER_HOST_URL="${SONAR_SCANNER_HOST_URL:-http://sonarqube:9000}"
 SONAR_MAVEN="org.sonarsource.scanner.maven:sonar-maven-plugin:5.1.0.4751:sonar"
 SCANNER_IMAGE="sonarsource/sonar-scanner-cli:11.3"
 ZAP_IMAGE="zaproxy/zap-stable:2.16.1"
@@ -65,7 +67,8 @@ scan_sonar() {
     step "$dir → SonarQube"
     # As the calling user, so nothing it writes is owned by someone else. The image's own
     # /tmp/.scannerwork belongs to its user (1000), so the scanner gets a fresh work folder.
-    docker run --rm --network host -u "$(id -u):$(id -g)" -v "$ROOT/$dir:/usr/src" -e SONAR_HOST_URL="$SONAR_HOST_URL" \
+    docker run --rm --network "$SONAR_SCANNER_NETWORK" -u "$(id -u):$(id -g)" \
+      -v "$ROOT/$dir:/usr/src" -e SONAR_HOST_URL="$SONAR_SCANNER_HOST_URL" \
       -e SONAR_TOKEN="$SONAR_TOKEN" -e SONAR_USER_HOME=/tmp/.sonar "$SCANNER_IMAGE" -Dsonar.qualitygate.wait=true \
       -Dsonar.working.directory=/tmp/scannerwork || fail "$dir quality gate"
   done
