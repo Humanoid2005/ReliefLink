@@ -12,6 +12,8 @@ spec:
     metadata:
       labels:
         app: grafana
+      annotations:
+        checksum/datasources: c0aafa83c84bbb7a864eaae5ab077a58763c86cb11e34753d249a2d0682f6e3f
     spec:
       securityContext:
         runAsUser: 472

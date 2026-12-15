@@ -15,7 +15,7 @@ spec:
       labels:
         app: prometheus
       annotations:
-        checksum/config: f81d223a86e12ebd637039be4da43a021782535b51d1c96e72a87d5219ca1d4b
+        checksum/config: 74df692fbee82054680026a06ad0f9102b8ca2561ebe8e1ee4bc08ee681df1a8
     spec:
       serviceAccountName: prometheus
       securityContext:

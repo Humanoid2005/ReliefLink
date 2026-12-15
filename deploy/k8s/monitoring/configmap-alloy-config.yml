@@ -1,0 +1,16 @@
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: alloy-config
+  namespace: monitoring
+data:
+  config.alloy: "discovery.kubernetes \"pods\" {\n  role = \"pod\"\n  namespaces {\n    names = [\"relieflink\"]\n  }\n}\n\n//
+    \"service\" is the pod's app label, as the dashboards expect\ndiscovery.relabel \"pods\" {\n  targets = discovery.kubernetes.pods.targets\n
+    \ rule {\n    source_labels = [\"__meta_kubernetes_pod_label_app\"]\n    target_label  = \"service\"\n  }\n  rule {\n
+    \   source_labels = [\"__meta_kubernetes_pod_name\"]\n    target_label  = \"pod\"\n  }\n}\n\nloki.source.kubernetes \"pods\"
+    {\n  targets    = discovery.relabel.pods.output\n  forward_to = [loki.process.levels.receiver]\n}\n\n// Spring logs ECS
+    JSON ({\"log\": {\"level\": ...}}), Go logs slog JSON (\"level\"): one \"level\" label for both.\nloki.process \"levels\"
+    {\n  stage.json {\n    expressions = { level = \"level\", ecs_level = \"log.level\" }\n  }\n  stage.template {\n    source
+    \  = \"level\"\n    template = \"{{ if .level }}{{ ToLower .level }}{{ else if .ecs_level }}{{ ToLower .ecs_level }}{{
+    else }}unknown{{ end }}\"\n  }\n  stage.labels {\n    values = { level = \"\" }\n  }\n  forward_to = [loki.write.loki.receiver]\n}\n\nloki.write
+    \"loki\" {\n  endpoint {\n    url = \"http://loki:3100/loki/api/v1/push\"\n  }\n}\n"

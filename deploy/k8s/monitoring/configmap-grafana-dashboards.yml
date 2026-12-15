@@ -135,6 +135,34 @@ data:
     {\n            \"excludeByName\": {\n              \"Time\": true,\n              \"__name__\": true\n            }\n
     \         }\n        }\n      ],\n      \"id\": 14,\n      \"gridPos\": {\n        \"x\": 0,\n        \"y\": 30,\n        \"w\":
     24,\n        \"h\": 6\n      }\n    }\n  ]\n}\n"
+  relieflink-logs.json: "{\n  \"uid\": \"relieflink-logs\",\n  \"title\": \"ReliefLink \\u00b7 Logs\",\n  \"description\":
+    \"Every service's logs in one place. Paste an X-Request-Id into the search box to follow one request across services.\",\n
+    \ \"tags\": [\n    \"relieflink\"\n  ],\n  \"schemaVersion\": 41,\n  \"version\": 1,\n  \"editable\": true,\n  \"refresh\":
+    \"10s\",\n  \"time\": {\n    \"from\": \"now-30m\",\n    \"to\": \"now\"\n  },\n  \"timezone\": \"browser\",\n  \"templating\":
+    {\n    \"list\": [\n      {\n        \"name\": \"service\",\n        \"label\": \"Service\",\n        \"type\": \"query\",\n
+    \       \"datasource\": {\n          \"type\": \"loki\",\n          \"uid\": \"loki\"\n        },\n        \"query\":
+    {\n          \"label\": \"service\",\n          \"stream\": \"\",\n          \"type\": 1,\n          \"refId\": \"LokiVariableQueryEditor-VariableQuery\"\n
+    \       },\n        \"includeAll\": true,\n        \"multi\": true,\n        \"current\": {\n          \"text\": \"All\",\n
+    \         \"value\": \"$__all\"\n        },\n        \"refresh\": 2\n      },\n      {\n        \"name\": \"level\",\n
+    \       \"label\": \"Level\",\n        \"type\": \"custom\",\n        \"query\": \"error,warn,info,debug\",\n        \"includeAll\":
+    true,\n        \"multi\": true,\n        \"current\": {\n          \"text\": \"All\",\n          \"value\": \"$__all\"\n
+    \       },\n        \"allValue\": \".*\"\n      },\n      {\n        \"name\": \"search\",\n        \"label\": \"Search
+    (e.g. a request ID)\",\n        \"type\": \"textbox\",\n        \"query\": \"\",\n        \"current\": {\n          \"text\":
+    \"\",\n          \"value\": \"\"\n        }\n      }\n    ]\n  },\n  \"annotations\": {\n    \"list\": []\n  },\n  \"panels\":
+    [\n    {\n      \"type\": \"timeseries\",\n      \"title\": \"Log lines per second by level\",\n      \"datasource\":
+    {\n        \"type\": \"loki\",\n        \"uid\": \"loki\"\n      },\n      \"targets\": [\n        {\n          \"refId\":
+    \"A\",\n          \"datasource\": {\n            \"type\": \"loki\",\n            \"uid\": \"loki\"\n          },\n          \"expr\":
+    \"sum by (level) (rate({service=~\\\"$service\\\", level=~\\\"$level\\\"} |= \\\"$search\\\" [$__auto]))\",\n          \"legendFormat\":
+    \"{{level}}\"\n        }\n      ],\n      \"fieldConfig\": {\n        \"defaults\": {\n          \"custom\": {\n            \"stacking\":
+    {\n              \"mode\": \"normal\"\n            },\n            \"fillOpacity\": 30\n          }\n        },\n        \"overrides\":
+    []\n      },\n      \"id\": 1,\n      \"gridPos\": {\n        \"x\": 0,\n        \"y\": 0,\n        \"w\": 24,\n        \"h\":
+    6\n      }\n    },\n    {\n      \"type\": \"logs\",\n      \"title\": \"Logs\",\n      \"description\": \"\",\n      \"datasource\":
+    {\n        \"type\": \"loki\",\n        \"uid\": \"loki\"\n      },\n      \"targets\": [\n        {\n          \"refId\":
+    \"A\",\n          \"datasource\": {\n            \"type\": \"loki\",\n            \"uid\": \"loki\"\n          },\n          \"expr\":
+    \"{service=~\\\"$service\\\", level=~\\\"$level\\\"} |= \\\"$search\\\"\"\n        }\n      ],\n      \"options\": {\n
+    \       \"showTime\": true,\n        \"wrapLogMessage\": true,\n        \"sortOrder\": \"Descending\",\n        \"enableLogDetails\":
+    true\n      },\n      \"id\": 2,\n      \"gridPos\": {\n        \"x\": 0,\n        \"y\": 6,\n        \"w\": 24,\n        \"h\":
+    20\n      }\n    }\n  ]\n}\n"
   relieflink-matching.json: "{\n  \"uid\": \"relieflink-matching\",\n  \"title\": \"ReliefLink \\u00b7 Requests & matching\",\n
     \ \"description\": \"Requests coming in, how matching keeps up, and what happens to them.\",\n  \"tags\": [\n    \"relieflink\"\n
     \ ],\n  \"schemaVersion\": 41,\n  \"version\": 1,\n  \"editable\": true,\n  \"refresh\": \"10s\",\n  \"time\": {\n    \"from\":

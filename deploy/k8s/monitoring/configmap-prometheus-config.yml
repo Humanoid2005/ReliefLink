@@ -37,9 +37,10 @@ data:
     password-reset emails requested\"\n      - alert: CodeGuessing\n        expr: sum(increase(relieflink_otp_rejected_total{reason=\"locked\"}[10m]))
     > 3\n        labels: { severity: warning }\n        annotations:\n          summary: \"Pickup or delivery codes locked
     after repeated wrong guesses {{ $value }} times in 10 minutes\"\n"
-  prometheus.yml: "global:\n  scrape_interval: 10s\n  evaluation_interval: 10s\nrule_files:\n  - /etc/prometheus/alerts.yml\nscrape_configs:\n
-    \ # Our pods; the \"service\" label is the pod's app label, as the dashboards expect\n  - job_name: pods\n    kubernetes_sd_configs:\n
-    \     - role: pod\n        namespaces: { names: [relieflink] }\n    relabel_configs:\n      - source_labels: [__meta_kubernetes_pod_annotation_prometheus_io_scrape]\n
+  prometheus.yml: "global:\n  scrape_interval: 10s\n  evaluation_interval: 10s\nalerting:\n  alertmanagers:\n    - static_configs:\n
+    \       - targets: [alertmanager:9093]\nrule_files:\n  - /etc/prometheus/alerts.yml\nscrape_configs:\n  # Our pods; the
+    \"service\" label is the pod's app label, as the dashboards expect\n  - job_name: pods\n    kubernetes_sd_configs:\n      -
+    role: pod\n        namespaces: { names: [relieflink] }\n    relabel_configs:\n      - source_labels: [__meta_kubernetes_pod_annotation_prometheus_io_scrape]\n
     \       regex: \"true\"\n        action: keep\n      - source_labels: [__meta_kubernetes_pod_annotation_prometheus_io_path]\n
     \       target_label: __metrics_path__\n      - source_labels: [__meta_kubernetes_pod_ip, __meta_kubernetes_pod_annotation_prometheus_io_port]\n
     \       regex: (.+);(.+)\n        replacement: $1:$2\n        target_label: __address__\n      - source_labels: [__meta_kubernetes_pod_label_app]\n

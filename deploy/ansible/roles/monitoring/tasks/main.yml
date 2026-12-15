@@ -1,16 +1,22 @@
-- name: Deploy Prometheus and Grafana
+- name: Deploy Prometheus, Alertmanager, Loki, Alloy and Grafana
   kubernetes.core.k8s:
     state: present
     namespace: "{{ monitoring_namespace }}"
     template: "{{ item }}"
   loop:
     - prometheus.yml
+    - alertmanager.yml
+    - loki.yml
+    - alloy.yml
     - grafana.yml
     - ingress.yml
 
 - name: Wait until they are ready
-  ansible.builtin.command: kubectl -n {{ monitoring_namespace }} rollout status deployment/{{ item }} --timeout=300s
+  ansible.builtin.command: kubectl -n {{ monitoring_namespace }} rollout status {{ item }} --timeout=300s
   loop:
-    - prometheus
-    - grafana
+    - deployment/prometheus
+    - deployment/alertmanager
+    - statefulset/loki
+    - deployment/alloy
+    - deployment/grafana
   changed_when: false

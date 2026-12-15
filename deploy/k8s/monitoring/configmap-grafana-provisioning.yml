@@ -5,6 +5,6 @@ metadata:
   namespace: monitoring
 data:
   datasources.yml: "apiVersion: 1\ndatasources:\n  - name: Prometheus\n    uid: prometheus\n    type: prometheus\n    url:
-    http://prometheus:9090\n    isDefault: true\n"
+    http://prometheus:9090\n    isDefault: true\n  - name: Loki\n    uid: loki\n    type: loki\n    url: http://loki:3100\n"
   dashboards.yml: "apiVersion: 1\nproviders:\n  - name: relieflink\n    folder: ReliefLink\n    type: file\n    options:\n
     \     path: /var/lib/grafana/dashboards\n"

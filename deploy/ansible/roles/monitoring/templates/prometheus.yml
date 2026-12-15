@@ -1,5 +1,6 @@
 # Prometheus scrapes every pod in the app namespace that has the prometheus.io/* annotations,
-# plus RabbitMQ, and evaluates the alert rules in deploy/monitoring/prometheus/alerts.yml.
+# plus RabbitMQ, evaluates the alert rules in deploy/monitoring/prometheus/alerts.yml, and sends
+# firing alerts to Alertmanager.
 apiVersion: v1
 kind: ServiceAccount
 metadata:
@@ -41,6 +42,10 @@ data:
     global:
       scrape_interval: 10s
       evaluation_interval: 10s
+    alerting:
+      alertmanagers:
+        - static_configs:
+            - targets: [alertmanager:9093]
     rule_files:
       - /etc/prometheus/alerts.yml
     scrape_configs:
@@ -105,7 +110,8 @@ spec:
       labels:
         app: prometheus
       annotations:
-        checksum/config: "{{ (lookup('file', playbook_dir ~ '/../monitoring/prometheus/alerts.yml') ~ app_namespace) | hash('sha256') }}"
+        # restarts Prometheus when its rules or targets change (it reads them only at start)
+        checksum/config: "{{ (lookup('file', playbook_dir ~ '/../monitoring/prometheus/alerts.yml') ~ app_namespace ~ 'alertmanager:9093') | hash('sha256') }}"
     spec:
       serviceAccountName: prometheus
       securityContext:

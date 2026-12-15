@@ -18,7 +18,7 @@
       - { role: platform, namespace: "{{ app_namespace }}", templates: [mongodb.yml, rabbitmq.yml, mailpit.yml] }
       - { role: storage, namespace: "{{ app_namespace }}", templates: [coordinator.yml, storage-nodes.yml] }
       - { role: app, namespace: "{{ app_namespace }}", templates: [services.yml, client.yml, ingress.yml] }
-      - { role: monitoring, namespace: "{{ monitoring_namespace }}", templates: [prometheus.yml, grafana.yml, ingress.yml] }
+      - { role: monitoring, namespace: "{{ monitoring_namespace }}", templates: [prometheus.yml, alertmanager.yml, loki.yml, alloy.yml, grafana.yml, ingress.yml] }
   tasks:
     - name: Build the RabbitMQ definitions, as the platform role does
       ansible.builtin.set_fact:

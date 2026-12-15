@@ -1,0 +1,132 @@
+# Grafana Alloy collects the logs of every pod in the app namespace and sends them to Loki,
+# labelled with the service and level, as the local run's local-setup/monitoring/alloy.alloy does.
+# It reads the logs through the Kubernetes API (pods/log), so it needs no access to the node's files.
+{% set alloy_config %}
+discovery.kubernetes "pods" {
+  role = "pod"
+  namespaces {
+    names = ["{{ app_namespace }}"]
+  }
+}
+
+// "service" is the pod's app label, as the dashboards expect
+discovery.relabel "pods" {
+  targets = discovery.kubernetes.pods.targets
+  rule {
+    source_labels = ["__meta_kubernetes_pod_label_app"]
+    target_label  = "service"
+  }
+  rule {
+    source_labels = ["__meta_kubernetes_pod_name"]
+    target_label  = "pod"
+  }
+}
+
+loki.source.kubernetes "pods" {
+  targets    = discovery.relabel.pods.output
+  forward_to = [loki.process.levels.receiver]
+}
+
+// Spring logs ECS JSON ({"log": {"level": ...}}), Go logs slog JSON ("level"): one "level" label for both.
+loki.process "levels" {
+  stage.json {
+    expressions = { level = "level", ecs_level = "log.level" }
+  }
+  stage.template {
+    source   = "level"
+    template = "{{ '{{' }} if .level {{ '}}' }}{{ '{{' }} ToLower .level {{ '}}' }}{{ '{{' }} else if .ecs_level {{ '}}' }}{{ '{{' }} ToLower .ecs_level {{ '}}' }}{{ '{{' }} else {{ '}}' }}unknown{{ '{{' }} end {{ '}}' }}"
+  }
+  stage.labels {
+    values = { level = "" }
+  }
+  forward_to = [loki.write.loki.receiver]
+}
+
+loki.write "loki" {
+  endpoint {
+    url = "http://loki:3100/loki/api/v1/push"
+  }
+}
+{% endset %}
+apiVersion: v1
+kind: ServiceAccount
+metadata:
+  name: alloy
+---
+# Read-only access to the app namespace's pods and their logs.
+apiVersion: rbac.authorization.k8s.io/v1
+kind: Role
+metadata:
+  name: alloy
+  namespace: {{ app_namespace }}
+rules:
+  - apiGroups: [""]
+    resources: [pods, pods/log]
+    verbs: [get, list, watch]
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: RoleBinding
+metadata:
+  name: alloy
+  namespace: {{ app_namespace }}
+roleRef:
+  apiGroup: rbac.authorization.k8s.io
+  kind: Role
+  name: alloy
+subjects:
+  - kind: ServiceAccount
+    name: alloy
+    namespace: {{ monitoring_namespace }}
+---
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: alloy-config
+data:
+  config.alloy: |
+    {{ alloy_config | indent(4) }}
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: alloy
+spec:
+  replicas: 1                     # one is enough: it reads through the API, not from the node
+  selector:
+    matchLabels:
+      app: alloy
+  template:
+    metadata:
+      labels:
+        app: alloy
+      annotations:
+        checksum/config: "{{ alloy_config | hash('sha256') }}"
+    spec:
+      serviceAccountName: alloy
+      securityContext:
+        runAsUser: 473            # the image's alloy user
+        runAsGroup: 473
+        runAsNonRoot: true
+        fsGroup: 473
+      containers:
+        - name: alloy
+          image: grafana/alloy:v1.10.0
+          args: ["run", "--storage.path=/var/lib/alloy/data", "/etc/alloy/config.alloy"]
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities: { drop: [ALL] }
+          resources:
+            requests: { cpu: 20m, memory: 64Mi }
+            limits: { memory: 256Mi }
+          volumeMounts:
+            - name: config
+              mountPath: /etc/alloy
+            - name: data              # read positions; fine to lose
+              mountPath: /var/lib/alloy/data
+      volumes:
+        - name: config
+          configMap:
+            name: alloy-config
+        - name: data
+          emptyDir: {}

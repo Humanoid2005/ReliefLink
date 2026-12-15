@@ -1,5 +1,18 @@
-# Grafana with Prometheus as its data source and the ReliefLink dashboards from
-# deploy/monitoring/grafana/dashboards (all but the logs one, which needs Loki).
+# Grafana with Prometheus (metrics) and Loki (logs) as its data sources, and the five ReliefLink
+# dashboards from deploy/monitoring/grafana/dashboards.
+{% set grafana_datasources %}
+apiVersion: 1
+datasources:
+  - name: Prometheus
+    uid: prometheus
+    type: prometheus
+    url: http://prometheus:9090
+    isDefault: true
+  - name: Loki
+    uid: loki
+    type: loki
+    url: http://loki:3100
+{% endset %}
 apiVersion: v1
 kind: Secret
 metadata:
@@ -13,13 +26,7 @@ metadata:
   name: grafana-provisioning
 data:
   datasources.yml: |
-    apiVersion: 1
-    datasources:
-      - name: Prometheus
-        uid: prometheus
-        type: prometheus
-        url: http://prometheus:9090
-        isDefault: true
+    {{ grafana_datasources | indent(4) }}
   dashboards.yml: |
     apiVersion: 1
     providers:
@@ -34,7 +41,7 @@ kind: ConfigMap
 metadata:
   name: grafana-dashboards
 data:
-{% for name in ['live', 'matching', 'services', 'storage'] %}
+{% for name in ['live', 'logs', 'matching', 'services', 'storage'] %}
   relieflink-{{ name }}.json: |
     {{ lookup('file', playbook_dir ~ '/../monitoring/grafana/dashboards/relieflink-' ~ name ~ '.json') | indent(4) }}
 {% endfor %}
@@ -62,6 +69,9 @@ spec:
     metadata:
       labels:
         app: grafana
+      annotations:
+        # restarts Grafana when its data sources change (it reads them only at start)
+        checksum/datasources: "{{ grafana_datasources | hash('sha256') }}"
     spec:
       securityContext:
         runAsUser: 472            # the image's grafana user
