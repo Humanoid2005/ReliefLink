@@ -7,6 +7,7 @@
 //   sonar-token         Secret text: a SonarQube token      (only when SONAR is ticked)
 //   relieflink-dev-vault  Secret file: the encrypted ReliefLink development vault
 //   ansible-vault-pass    Secret file: the password for the development vault
+//   jenkins-gmail-smtp    Username with password: Gmail address and app password
 def deployReliefLink() {
     withCredentials([file(credentialsId: 'relieflink-dev-vault', variable: 'RELIEFLINK_VAULT_FILE'),
                      file(credentialsId: 'ansible-vault-pass', variable: 'ANSIBLE_VAULT_PASSWORD_FILE')]) {
@@ -283,6 +284,16 @@ pipeline {
             junit allowEmptyResults: true, testResults: '*/target/surefire-reports/*.xml'
             archiveArtifacts allowEmptyArchive: true, artifacts: 'secops/reports/**'
             sh 'deploy/images.sh clean "$IMAGE_TAG" || true'
+        }
+        success {
+            script {
+                if (params.PUSH_IMAGES && params.DEPLOY) {
+                    withCredentials([usernamePassword(credentialsId: 'jenkins-gmail-smtp',
+                            usernameVariable: 'SMTP_USER', passwordVariable: 'SMTP_PASSWORD')]) {
+                        sh 'python3 deploy/send-deployment-email.py'
+                    }
+                }
+            }
         }
     }
 }
