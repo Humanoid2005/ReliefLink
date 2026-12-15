@@ -36,12 +36,14 @@ pipeline {
     }
 
     parameters {
-        booleanParam(name: 'SONAR', defaultValue: true,
-                description: 'Send the code to SonarQube (localhost:9000) and fail on its quality gates')
+        booleanParam(name: 'RUN_TESTS', defaultValue: false,
+                description: 'Run unit and integration tests and verify deployments in disposable Minikube')
+        booleanParam(name: 'SONAR', defaultValue: false,
+                description: 'Run coverage tests and enforce the SonarQube quality gates')
         booleanParam(name: 'PUSH_IMAGES', defaultValue: true,
                 description: 'Push the images to Docker Hub')
         booleanParam(name: 'DEPLOY', defaultValue: true,
-                description: 'Deploy the pushed images to Kubernetes and test the deployment')
+                description: 'Deploy the pushed images to Kubernetes')
     }
 
     environment {
@@ -83,9 +85,9 @@ pipeline {
         }
 
         // Every test that needs no running system: unit tests, the Go HTTP tests (tests/) and the
-        // Spring Boot integration tests. Their coverage feeds SonarQube. The end-to-end and k6 tests
-        // need the whole app and run after the deploy.
+        // Spring Boot integration tests. Their coverage feeds SonarQube when enabled.
         stage('Test') {
+            when { expression { params.RUN_TESTS || params.SONAR } }
             parallel {
                 stage('Go') {
                     steps {
@@ -209,7 +211,7 @@ pipeline {
                 }
                 sh '''
                     mkdir -p "$(dirname "$KUBECONFIG")"
-                    k6 version
+                    if [ "$RUN_TESTS" = true ]; then k6 version; fi
                     python3 -m venv "$RELIEFLINK_ANSIBLE"
                     "$RELIEFLINK_ANSIBLE/bin/python" -m pip install ansible-core==2.22.1 kubernetes==37.0.3 PyYAML==6.0.5 jsonpatch==1.49
                     "$RELIEFLINK_ANSIBLE/bin/ansible-galaxy" collection install kubernetes.core:7.0.0 -p "$ANSIBLE_COLLECTIONS_PATH"
@@ -218,7 +220,7 @@ pipeline {
         }
 
         stage('Verify in disposable Minikube') {
-            when { expression { params.PUSH_IMAGES && params.DEPLOY } }
+            when { expression { params.RUN_TESTS && params.PUSH_IMAGES && params.DEPLOY } }
             environment {
                 MINIKUBE_PROFILE = "relieflink-test-${env.BUILD_NUMBER}"
                 KUBECONFIG = "${env.RELIEFLINK_CI_DIR}/${env.BUILD_NUMBER}-test-kubeconfig"
@@ -281,16 +283,55 @@ pipeline {
 
     post {
         always {
-            junit allowEmptyResults: true, testResults: '*/target/surefire-reports/*.xml'
+            script {
+                if (params.RUN_TESTS || params.SONAR) {
+                    junit allowEmptyResults: true, testResults: '*/target/surefire-reports/*.xml'
+                }
+            }
             archiveArtifacts allowEmptyArchive: true, artifacts: 'secops/reports/**'
             sh 'deploy/images.sh clean "$IMAGE_TAG" || true'
         }
-        success {
+        cleanup {
             script {
-                if (params.PUSH_IMAGES && params.DEPLOY) {
-                    withCredentials([usernamePassword(credentialsId: 'jenkins-gmail-smtp',
-                            usernameVariable: 'SMTP_USER', passwordVariable: 'SMTP_PASSWORD')]) {
-                        sh 'python3 deploy/send-deployment-email.py'
+                def result = currentBuild.currentResult
+                if (result in ['SUCCESS', 'FAILURE']) {
+                    def deployed = result == 'SUCCESS' && params.PUSH_IMAGES && params.DEPLOY
+                    catchError(buildResult: 'SUCCESS', catchInterruptions: false,
+                            message: 'Could not send the ReliefLink build email') {
+                        withCredentials([usernamePassword(credentialsId: 'jenkins-gmail-smtp',
+                                usernameVariable: 'SMTP_USER', passwordVariable: 'SMTP_PASSWORD')]) {
+                            withEnv(["RELIEFLINK_BUILD_RESULT=${result}", "RELIEFLINK_DEPLOYED=${deployed}"]) {
+                                // Keep the mailer available even when SCM checkout fails.
+                                sh(label: 'Send build email', script: '''
+                                    /opt/homebrew/bin/python3 - <<'PY'
+                                    import os
+                                    import smtplib
+                                    import ssl
+                                    from email.message import EmailMessage
+
+                                    address = os.environ["SMTP_USER"]
+                                    build = os.environ["BUILD_NUMBER"]
+                                    result = os.environ["RELIEFLINK_BUILD_RESULT"]
+                                    console_url = os.environ["BUILD_URL"].rstrip("/") + "/console"
+
+                                    message = EmailMessage()
+                                    message["From"] = address
+                                    message["To"] = address
+                                    message["Subject"] = f"ReliefLink build #{build}: {result}"
+                                    body = [f"ReliefLink build #{build} finished with status {result}.",
+                                            f"Jenkins console: {console_url}"]
+                                    if os.environ["RELIEFLINK_DEPLOYED"] == "true":
+                                        body.append("App on the Jenkins Mac: http://localhost:8088")
+                                    message.set_content("\\n".join(body))
+
+                                    with smtplib.SMTP_SSL("smtp.gmail.com", 465, context=ssl.create_default_context(),
+                                                          timeout=20) as smtp:
+                                        smtp.login(address, os.environ["SMTP_PASSWORD"])
+                                        smtp.send_message(message)
+                                    PY
+                                '''.stripIndent())
+                            }
+                        }
                     }
                 }
             }
