@@ -7,6 +7,22 @@
 //   sonar-token         Secret text: a SonarQube token      (only when SONAR is ticked)
 //   relieflink-dev-vault  Secret file: the encrypted ReliefLink development vault
 //   ansible-vault-pass    Secret file: the password for the development vault
+def deployReliefLink() {
+    withCredentials([file(credentialsId: 'relieflink-dev-vault', variable: 'RELIEFLINK_VAULT_FILE'),
+                     file(credentialsId: 'ansible-vault-pass', variable: 'ANSIBLE_VAULT_PASSWORD_FILE')]) {
+        dir('deploy/ansible') {
+            sh '''
+                test "$(kubectl config current-context)" = "$MINIKUBE_PROFILE"
+                export ANSIBLE_PYTHON_INTERPRETER="$RELIEFLINK_ANSIBLE/bin/python"
+                "$RELIEFLINK_ANSIBLE/bin/ansible-playbook" deploy.yml \
+                    -e "image_registry=$REGISTRY" \
+                    -e "image_tag=$IMAGE_TAG" \
+                    -e "relieflink_vault_file=$RELIEFLINK_VAULT_FILE"
+            '''
+        }
+    }
+}
+
 pipeline {
     agent any
 
@@ -178,18 +194,18 @@ pipeline {
             }
         }
 
-        stage('Start Minikube') {
+        stage('Prepare deployment tools') {
             when { expression { params.PUSH_IMAGES && params.DEPLOY } }
             steps {
                 script {
-                    env.KUBECONFIG = "${pwd(tmp: true)}/minikube-kubeconfig"
-                    env.RELIEFLINK_ANSIBLE = "${pwd(tmp: true)}/ansible"
-                    env.ANSIBLE_COLLECTIONS_PATH = "${pwd(tmp: true)}/ansible-collections"
+                    env.RELIEFLINK_CI_DIR = pwd(tmp: true)
+                    env.KUBECONFIG = "${env.RELIEFLINK_CI_DIR}/minikube-kubeconfig"
+                    env.RELIEFLINK_ANSIBLE = "${env.RELIEFLINK_CI_DIR}/ansible"
+                    env.ANSIBLE_COLLECTIONS_PATH = "${env.RELIEFLINK_CI_DIR}/ansible-collections"
                 }
                 sh '''
                     mkdir -p "$(dirname "$KUBECONFIG")"
                     k6 version
-                    bash deploy/start-minikube.sh
                     python3 -m venv "$RELIEFLINK_ANSIBLE"
                     "$RELIEFLINK_ANSIBLE/bin/python" -m pip install ansible-core==2.22.1 kubernetes==37.0.3 PyYAML==6.0.5 jsonpatch==1.49
                     "$RELIEFLINK_ANSIBLE/bin/ansible-galaxy" collection install kubernetes.core:7.0.0 -p "$ANSIBLE_COLLECTIONS_PATH"
@@ -197,43 +213,64 @@ pipeline {
             }
         }
 
-        // The cluster pulls this build's images from Docker Hub, so deploying needs the push.
-        stage('Deploy to Kubernetes (Ansible)') {
+        stage('Verify in disposable Minikube') {
             when { expression { params.PUSH_IMAGES && params.DEPLOY } }
-            steps {
-                withCredentials([file(credentialsId: 'relieflink-dev-vault', variable: 'RELIEFLINK_VAULT_FILE'),
-                                 file(credentialsId: 'ansible-vault-pass', variable: 'ANSIBLE_VAULT_PASSWORD_FILE')]) {
-                    dir('deploy/ansible') {
+            environment {
+                MINIKUBE_PROFILE = "relieflink-test-${env.BUILD_NUMBER}"
+                KUBECONFIG = "${env.RELIEFLINK_CI_DIR}/${env.BUILD_NUMBER}-test-kubeconfig"
+            }
+            stages {
+                stage('Start test cluster') {
+                    steps {
+                        sh 'bash deploy/start-minikube.sh'
+                    }
+                }
+                stage('Deploy test cluster') {
+                    steps {
+                        script { deployReliefLink() }
+                    }
+                }
+                stage('Test the deployment (e2e, k6)') {
+                    steps {
                         sh '''
-                            test "$(kubectl config current-context)" = "$MINIKUBE_PROFILE"
-                            export ANSIBLE_PYTHON_INTERPRETER="$RELIEFLINK_ANSIBLE/bin/python"
-                            "$RELIEFLINK_ANSIBLE/bin/ansible-playbook" deploy.yml \
-                                -e "image_registry=$REGISTRY" \
-                                -e "image_tag=$IMAGE_TAG" \
-                                -e "relieflink_vault_file=$RELIEFLINK_VAULT_FILE"
+                            test "$(kubectl config current-context)" = "relieflink-test-$BUILD_NUMBER"
+                            tests/run-cluster-tests.sh
+                        '''
+                    }
+                }
+                stage('OWASP ZAP scan') {
+                    steps {
+                        sh '''
+                            NODE_IP=$(minikube -p "$MINIKUBE_PROFILE" ip)
+                            ZAP_TARGET="http://$APP_HOST" \
+                            ZAP_DOCKER_ARGS="--network $MINIKUBE_PROFILE --add-host $APP_HOST:$NODE_IP" \
+                                secops/scan.sh zap
                         '''
                     }
                 }
             }
-        }
-
-        stage('Test the deployment (e2e, k6)') {
-            when { expression { params.PUSH_IMAGES && params.DEPLOY } }
-            steps {
-                sh 'tests/run-cluster-tests.sh'
+            post {
+                cleanup {
+                    sh '''
+                        KUBECONFIG="$RELIEFLINK_CI_DIR/$BUILD_NUMBER-test-kubeconfig" \
+                            minikube -p "relieflink-test-$BUILD_NUMBER" delete
+                    '''
+                }
             }
         }
 
-        // ZAP reaches the ingress on Minikube's Docker network.
-        stage('OWASP ZAP scan') {
+        stage('Deploy ReliefLink') {
             when { expression { params.PUSH_IMAGES && params.DEPLOY } }
             steps {
-                sh '''
-                    NODE_IP=$(minikube -p "$MINIKUBE_PROFILE" ip)
-                    ZAP_TARGET="http://$APP_HOST" \
-                    ZAP_DOCKER_ARGS="--network $MINIKUBE_PROFILE --add-host $APP_HOST:$NODE_IP" \
-                        secops/scan.sh zap
-                '''
+                sh 'bash deploy/start-minikube.sh'
+                script { deployReliefLink() }
+            }
+        }
+
+        stage('Open ReliefLink on localhost:8088') {
+            when { expression { params.PUSH_IMAGES && params.DEPLOY } }
+            steps {
+                sh 'bash deploy/forward-client.sh "$RELIEFLINK_CI_DIR"'
             }
         }
     }

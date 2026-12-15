@@ -6,6 +6,7 @@
 
 import http from 'k6/http';
 import { check, group } from 'k6';
+import { setDuty } from '../lib/api.js';
 import { FUNCTIONAL_OPTIONS, JSON_HEADERS, PASSWORD, RESOURCE_URL, authHeaders, jwtClaims, unique } from '../lib/config.js';
 
 export const options = FUNCTIONAL_OPTIONS;
@@ -50,6 +51,12 @@ export default function () {
         [`${role}: token is for this account`]: (r) => jwtClaims(r.json('token')).sub === r.json('id'),
       });
       accounts[role] = { ...body, id: res.json('id'), token: res.json('token') };
+      if (role === 'volunteer' && res.status === 201) {
+        // Registration makes volunteers available. Keep this auth-only fixture out of matching.
+        check(setDuty(accounts[role].token, false), {
+          'auth test volunteer is off duty': (r) => r.status === 200 && r.json('available_status') === 'UNAVAILABLE',
+        });
+      }
     }
   });
 
