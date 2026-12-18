@@ -1,0 +1,1160 @@
+\documentclass[a4paper,11pt]{article}
+
+% --- Packages ---
+\usepackage{charter}      % professional font
+\usepackage{xcolor}
+\usepackage{geometry}
+\usepackage{fancyhdr}
+\usepackage{titlesec}     % styled headings
+\usepackage{enumitem}     % list spacing
+\usepackage{amsmath}
+\usepackage{booktabs}     % professional tables
+\usepackage{graphicx}
+\usepackage{subcaption}   % side-by-side images with (a), (b), (c)
+\usepackage{adjustbox}    % crops screenshots (trim + clip)
+\usepackage{float}        % [H]: keeps a figure exactly where it is written
+\usepackage{array}        % >{\raggedright} column options
+\usepackage{svg}          % \includesvg for the architecture diagram
+\usepackage[section]{placeins} % floats never drift past the end of their section
+\usepackage[hidelinks]{hyperref} % load last
+
+\graphicspath{{assets/}{./}}
+
+% --- Colours ---
+\definecolor{darkblue}{RGB}{0, 51, 102}
+\definecolor{linkblue}{RGB}{0, 102, 204}
+
+% --- Page geometry ---
+\geometry{a4paper, left=20mm, right=20mm, top=35mm, bottom=30mm, headheight=45pt}
+
+% --- Float placement: let tables share pages with text instead of leaving gaps ---
+\renewcommand{\topfraction}{0.9}
+\renewcommand{\bottomfraction}{0.8}
+\renewcommand{\textfraction}{0.07}
+\renewcommand{\floatpagefraction}{0.8}
+\setcounter{topnumber}{3}
+\setcounter{bottomnumber}{2}
+\setcounter{totalnumber}{4}
+
+% --- Section styling ---
+\titleformat{\section}{\large\bfseries\color{darkblue}}{\thesection}{1em}{}[\titlerule]
+\titlespacing*{\section}{0pt}{14pt}{6pt}
+\titleformat{\subsection}{\normalsize\bfseries\color{darkblue}}{\thesubsection}{1em}{}
+\titlespacing*{\subsection}{0pt}{10pt}{4pt}
+\titleformat{\subsubsection}{\normalsize\bfseries}{\thesubsubsection}{1em}{}
+\titlespacing*{\subsubsection}{0pt}{8pt}{3pt}
+\setlist[itemize]{noitemsep, topsep=2pt}
+\setcounter{tocdepth}{2}
+
+% --- Header and footer ---
+\newcommand{\repourl}{https://github.com/vodnalasanthosh47/Emergengy_Response_Matching}
+
+\pagestyle{fancy}
+\fancyhf{}
+\renewcommand{\headrulewidth}{0.5pt}
+\renewcommand{\footrulewidth}{0.4pt}
+\lhead{\includegraphics[width=1.8cm]{iiitb_logo.jpg}}
+\rhead{\small \textbf{Final Project}\\
+       \href{\repourl}{\textcolor{linkblue}{Project GitHub Repository}}\\
+       Final Project Report}
+\lfoot{\footnotesize International Institute of Information Technology, Bangalore}
+\rfoot{\footnotesize Page \thepage}
+
+\begin{document}
+
+% --- Title block (compact; replaces \maketitle) ---
+\begin{center}
+    \rule{\linewidth}{1pt}\\[0.2cm]
+    {\Large \textbf{Final Project Report}}\\[0.1cm]
+    {\large CSE 816 Software Production Engineering}\\[0.1cm]
+    \href{\repourl}{\textcolor{linkblue}{Project Code Repository}}\\[0.05cm]
+    \rule{\linewidth}{1pt}\\[0.1cm]
+    {\small \textbf{15th December 2026}}
+\end{center}
+
+% --- Team ---
+\begin{center}
+    \renewcommand{\arraystretch}{1.15}
+    \begin{tabular}{lll}
+        \toprule
+        \textbf{Name} & \textbf{Roll Number} & \textbf{GitHub Username} \\
+        \midrule
+        Sriram Srikanth  & IMT2023115 & humanoid2005      \\
+        Harsh Sinha      & IMT2023571 & iHarshSinha       \\
+        Santhosh Vodnala & IMT2023622 & vodnalasanthosh47 \\
+        \bottomrule
+    \end{tabular}
+\end{center}
+
+\vspace{-0.4cm}
+\section{Problem Statement}
+
+In a disaster, help exists but doesn't reach the people who need it. Relief organisations
+hold stock in depots, volunteers are willing to carry it, and people in need don't know whom
+to ask. Coordination by phone and spreadsheets is slow, double-books stock and loses track of
+who is where.
+
+ReliefLink fixes the coordination:
+
+\begin{itemize}
+    \item A person in need \textbf{raises a request} from their phone.
+    \item The system \textbf{finds the nearest organisation} with enough stock and the
+          \textbf{nearest free volunteer}, then reserves both.
+    \item Everyone involved sees \textbf{live updates}, and \textbf{one-time codes}
+          confirm each handover.
+\end{itemize}
+
+\begin{figure}[H]
+    \centering
+    \captionsetup[subfigure]{font=footnotesize}
+    \begin{subfigure}{\linewidth}
+        \centering
+        \includegraphics[width=\linewidth, height=4.3cm, keepaspectratio]{illustration.png}
+        \caption{Need, depots and volunteers, connected}
+        \label{fig:illustration}
+    \end{subfigure}
+
+    \vspace{0.2cm}
+
+    \begin{subfigure}{\linewidth}
+        \centering
+        \includegraphics[width=\linewidth, height=4.3cm, keepaspectratio]{infograph.png}
+        \caption{Request, matching, live updates, handover}
+        \label{fig:infograph}
+    \end{subfigure}
+    \vspace{-0.2cm}
+    \caption{ReliefLink at a glance}
+    \label{fig:relieflink-overview}
+\end{figure}
+
+% --- Table of contents (page 2) ---
+\clearpage
+\tableofcontents
+
+\clearpage
+
+\section{About the application}
+
+ReliefLink is a web application for disaster relief. It connects three groups of people who
+need to work together in an emergency: those who need help, the organisations that hold relief
+supplies, and the volunteers who deliver them. A user raises a request from a phone, and the
+system automatically finds the nearest organisation with enough stock and the nearest free
+volunteer, reserves both, and keeps everyone updated in real time until the delivery is
+confirmed with a one-time code.
+
+The application supports five kinds of help:
+\begin{itemize}
+    \item \textbf{Water, food and medicine}, delivered to the person by a volunteer
+          (medicine is chosen from a catalogue).
+    \item \textbf{Shelter}: a bed at a shelter run by an organisation, optionally with a
+          ride there.
+    \item \textbf{Transport}: a volunteer with a vehicle drives the person.
+\end{itemize}
+
+\subsection{Application users}
+
+Every account has exactly one of three roles, chosen at registration
+(Table~\ref{tab:roles}). Each role sees its own dashboard (Section~\ref{sec:dashboards}) and
+can only perform the actions of that role.
+
+\begin{table}[!htbp]
+    \centering
+    \small
+    \renewcommand{\arraystretch}{1.2}
+    \begin{tabular}{@{}p{3.4cm}p{12.6cm}@{}}
+        \toprule
+        \textbf{Role} & \textbf{What they do} \\
+        \midrule
+        \textbf{User} \newline {\footnotesize\color{gray} person in need}
+            & Raises requests for supplies, shelter or transport, tracks the volunteer live
+              on a map, and confirms delivery with a one-time code. \\
+        \addlinespace[3pt]
+        \textbf{Volunteer} \newline {\footnotesize\color{gray} individual, optional vehicle}
+            & Goes on duty, accepts or rejects tasks, picks up stock and delivers it, drives
+              people, and shares live GPS during a task. \\
+        \addlinespace[3pt]
+        \textbf{Organisation} \newline {\footnotesize\color{gray} NGO, depot or shelter}
+            & Manages inventory and shelter beds, hands stock to volunteers after checking
+              their pickup code, and checks guests in and out. \\
+        \bottomrule
+    \end{tabular}
+    \caption{The three roles of ReliefLink}
+    \label{tab:roles}
+\end{table}
+
+\paragraph{How the roles interact.}
+A request ties the three roles together. The \textbf{user} creates it; the system reserves stock
+at an \textbf{organisation} and offers the task to a \textbf{volunteer}. To protect privacy,
+the user and the organisation are not told who the volunteer is until the volunteer accepts the
+task. Each handover is confirmed with a one-time code: the volunteer shows a \emph{pickup code}
+to the organisation, and the user gives a \emph{delivery code} to the volunteer. If a volunteer
+rejects or abandons a task, it is never offered to them again, and the request is matched to
+someone else.
+
+\paragraph{Common to all roles.}
+Every user can register and log in, edit their profile and address (searchable on a map),
+change their password (which signs out all other sessions), and reset a forgotten password with
+a six-digit code sent by email. All users receive live notifications for every step of the
+requests they are part of.
+
+\subsection{Functional Modules}
+
+ReliefLink's behaviour is specified as 19 functional modules (Table~\ref{tab:functional-modules}):
+F01--F10 and F16--F19 are the application features seen by users, volunteers and organisations,
+and F11--F15 are the storage layer's internal functions, carried out by the Coordinator.
+
+\begin{table}[!htbp]
+    \centering
+    \small
+    \renewcommand{\arraystretch}{1.15}
+    \begin{tabular}{@{}>{\raggedright\arraybackslash}p{0.9cm}
+                       >{\raggedright\arraybackslash}p{4.6cm}
+                       >{\raggedright\arraybackslash}p{10.4cm}@{}}
+        \toprule
+        \textbf{ID} & \textbf{Module} & \textbf{Description} \\
+        \midrule
+        F01 & Registration \& authentication
+            & Sign up as a user, volunteer or organisation; log in and receive a JWT. \\
+        F02 & Profile management
+            & Edit profile and address, set volunteer capacity and duty status, change password. \\
+        F03 & Issue emergency request
+            & A user requests water, food, medicine, shelter or transport and gets a delivery code. \\
+        F04 & Resource inventory
+            & An organisation lists its stock and shelter beds, fixed or mobile, at a location. \\
+        F05 & Asynchronous matching
+            & From a queue, reserve the nearest stock and nearest free volunteer; retry with backoff. \\
+        F06 & Real-time notifications
+            & Push every request event to the people involved over Server-Sent Events. \\
+        F07 & Accept, reject or abandon task
+            & A volunteer answers an offered task; a rejected task is matched to someone else. \\
+        F08 & Start of fulfilment
+            & Pickup code verified by the organisation, or the trip started by the passenger's code. \\
+        F09 & Live location tracking
+            & The volunteer's GPS is streamed over a WebSocket and shown live on the user's map. \\
+        F10 & Complete request
+            & Delivery code verified by the volunteer, or shelter check-in; the request is completed. \\
+        F11 & Node registry \& election
+            & Storage nodes register and send heartbeats; the Coordinator elects a primary per shard. \\
+        F12 & Shard routing
+            & Route each storage request to the right shard by hashing its key. \\
+        F13 & Replicated writes \& failover
+            & Write to the primary and replicas with terms; promote a replica if the primary fails. \\
+        F14 & Node recovery \& sync
+            & A returning node copies the shard's current data before serving again. \\
+        F15 & Scatter-gather query
+            & Run a query on every relevant shard and merge the results. \\
+        F16 & View requests \& tasks
+            & Each role sees its own requests, tasks and handovers, filtered for privacy. \\
+        F17 & Cancel or retry request
+            & A user cancels a request, or retries one that found no help. \\
+        F18 & Request maintenance loop
+            & Every 60\,s, republish stuck requests and expire those past their match window. \\
+        F19 & Forgot password
+            & Reset a password with a 6-digit code sent by email. \\
+        \bottomrule
+    \end{tabular}
+    \caption{Functional modules of ReliefLink}
+    \label{tab:functional-modules}
+\end{table}
+
+\clearpage
+
+\section{System Architecture}
+
+ReliefLink follows a \textbf{microservice architecture}, combined with an
+\textbf{event-driven architecture} for asynchronous processing, i.e.\ the work that should not
+hold up the user. Each service owns one area of the domain, runs in its own container and scales
+on its own. Short, synchronous actions (log in, raise a request, verify a code) are plain HTTP
+calls. Slow or fan-out work (finding a match, notifying everyone involved, streaming a
+volunteer's location) is handed to \textbf{RabbitMQ} and processed asynchronously:
+
+\begin{itemize}
+    \item \textbf{Asynchronous matching}: the Request Service saves a request and publishes a
+          \texttt{request.created} event. Matching Service workers consume it, so a request is
+          accepted at once even if matching takes seconds or must be retried.
+    \item \textbf{Retries with backoff}: unmatched requests go to delay queues
+          (30\,s, 2\,min, 5\,min) that feed back into matching; repeated failures are parked
+          in a dead-letter queue.
+    \item \textbf{Publish--subscribe notifications}: services publish events to a topic
+          exchange, and the Notification Service replica holding the recipient's live
+          connection delivers them over Server-Sent Events.
+\end{itemize}
+
+All data access goes through a single \textbf{Coordinator} (the mediator pattern): services never
+know where data lives. The Coordinator spreads records over \textbf{3 shards}, each a
+\textbf{primary and a replica} storage node on MongoDB, and handles replication, failover and
+recovery. Messages may be delivered more than once, so every consumer is idempotent, and
+reservations use compare-and-set writes so stock and volunteers are never double-booked.
+Figure~\ref{fig:architecture} shows the complete architecture.
+
+\begin{figure}[!htbp]
+    \centering
+    \includesvg[inkscapelatex=false, width=\linewidth]{assets/architecture}
+    \caption{ReliefLink architecture: the client, the four services, the message queue, and the
+             Coordinator in front of three replicated storage shards}
+    \label{fig:architecture}
+\end{figure}
+
+\subsection{Services}
+
+Table~\ref{tab:services} lists every component, its technology and how it runs in Kubernetes.
+
+\begin{table}[!htbp]
+    \centering
+    \small
+    \renewcommand{\arraystretch}{1.15}
+    \begin{tabular}{@{}>{\raggedright\arraybackslash}p{2.6cm}
+                       >{\raggedright\arraybackslash}p{2.6cm}
+                       >{\raggedright\arraybackslash}p{2.3cm}
+                       >{\raggedright\arraybackslash}p{8.0cm}@{}}
+        \toprule
+        \textbf{Service} & \textbf{Technology} & \textbf{Kubernetes} & \textbf{Responsibility} \\
+        \midrule
+        Client & React, TypeScript, nginx
+            & Deployment, 2 pods
+            & Single-page app; its nginx serves the UI and proxies the API (port 8080). \\
+        Resource Service & Java 21, Spring Boot
+            & Deployment, 2--4 pods (HPA)
+            & Accounts, JWT login, profiles, inventory, forgot password (port 8082). \\
+        Request Service & Java 21, Spring Boot
+            & Deployment, 2--4 pods (HPA)
+            & Request lifecycle, task accept/reject, pickup and delivery codes,
+              maintenance loop (port 8083). \\
+        Matching Service & Java 21, Spring Boot
+            & Deployment, 2--4 pods (HPA)
+            & Queue worker: reserves the nearest stock and volunteer, retries with
+              backoff (port 8084). \\
+        Notification Service & Java 21, Spring Boot
+            & Deployment, 2--4 pods (HPA)
+            & Live events over SSE, volunteer GPS over WebSocket, live tracking (port 8085). \\
+        Coordinator & Go
+            & StatefulSet, 1 pod
+            & The only door to storage: shard routing, replicated writes, elections,
+              failover, node recovery (port 8080). \\
+        Storage nodes & Go, MongoDB
+            & 3 StatefulSets $\times$ 2 pods
+            & One node of one shard (primary or replica), storing its data in
+              MongoDB (port 8081). \\
+        RabbitMQ & RabbitMQ 3.13
+            & StatefulSet, 1 pod
+            & Message broker: request events, retry and dead-letter queues,
+              notifications (port 5672). \\
+        \bottomrule
+    \end{tabular}
+    \caption{Services and infrastructure components}
+    \label{tab:services}
+\end{table}
+
+\subsection{Mapping of Functional Modules to Services}
+
+Table~\ref{tab:module-mapping} shows which service implements each functional module.
+
+\begin{table}[!htbp]
+    \centering
+    \small
+    \renewcommand{\arraystretch}{1.15}
+    \begin{tabular}{@{}>{\raggedright\arraybackslash}p{3.2cm}
+                       >{\raggedright\arraybackslash}p{3.6cm}
+                       >{\raggedright\arraybackslash}p{9.0cm}@{}}
+        \toprule
+        \textbf{Service} & \textbf{Modules} & \textbf{How} \\
+        \midrule
+        Resource Service     & F01, F02, F04, F19
+            & Registration and login, profile and duty status, inventory, password reset by email. \\
+        Request Service      & F03, F07, F08, F10, F16, F17, F18
+            & Creates requests and publishes them for matching; handles task answers, codes,
+              views, cancel/retry and the maintenance loop. \\
+        Matching Service     & F05
+            & Consumes \texttt{request.created} and reserves stock and a volunteer. \\
+        Notification Service & F06, F09
+            & Delivers events to the people involved; streams the volunteer's live location. \\
+        Coordinator          & F11--F15
+            & Node registry and elections, shard routing, replication and failover, recovery,
+              scatter-gather queries. \\
+        Storage nodes        & F11, F13--F15
+            & Register and heartbeat, apply replicated writes, sync, answer queries. \\
+        Client               & F01--F10, F16, F17, F19
+            & The screens through which users, volunteers and organisations use these modules. \\
+        \bottomrule
+    \end{tabular}
+    \caption{Functional modules (Table~\ref{tab:functional-modules}) handled by each service}
+    \label{tab:module-mapping}
+\end{table}
+
+\subsection{Maps and Location}
+
+Every request, organisation, stock item and volunteer has a position, and matching is driven by
+distance. No paid maps API is used; everything is built on \textbf{OpenStreetMap}.
+
+\begin{itemize}
+    \item \textbf{Choosing a location}: one location field offers the device's \emph{current
+          location} (browser \textbf{Geolocation API}), \emph{address search} with autocomplete,
+          a \emph{map picker} (a \textbf{Leaflet} map on OpenStreetMap tiles; a click drops a
+          marker), or the user's saved address.
+    \item \textbf{Geocoding}: addresses are searched and points named with the
+          \textbf{Geoapify} API, falling back to OpenStreetMap's free \textbf{Nominatim}
+          (limited to one request a second, enforced by the client).
+    \item \textbf{Geohashing}: the server stores every location with a \textbf{geohash} cell of
+          precision 5 (about $4.9 \times 4.9$\,km). Nearby candidates are found with an indexed
+          query over a square of neighbouring cells, and resources are sharded by geohash, so
+          nearby stock lives on the same shard.
+    \item \textbf{Proximity matching}: the Matching Service searches outwards ring by ring, from
+          9 cells (about 15\,km across) to 81 cells (about 45\,km), stopping at the first ring
+          with a full plan. Candidates are ranked by \textbf{haversine} (great-circle) distance,
+          and the volunteer is searched for around the chosen stock, where the trip starts.
+    \item \textbf{Live GPS}: an on-duty volunteer's position (\texttt{watchPosition}) is sent over
+          a \textbf{WebSocket} every 60\,s, or every 10\,s during a task. It is relayed to the user's
+          live map over SSE and saved at most once a minute for matching.
+\end{itemize}
+
+\subsection{Matching Algorithm}
+
+When a request is published, a Matching Service worker builds a \emph{plan} (which stock to
+take from where, and which volunteer carries it) by searching outwards from the request one
+geohash ring at a time, up to about 45\,km, and stopping at the first ring where a full plan exists:
+
+\begin{enumerate}[noitemsep, topsep=2pt]
+    \item \textbf{Find stock}: available resources of the requested type (and the exact medicine)
+          inside the ring, plus mobile ones such as water trucks from just outside it, ranked by
+          haversine distance to the user.
+    \item \textbf{Allocate}: for a delivery, take stock nearest first until the quantity is covered,
+          from at most 3 places; for shelter, the nearest single place with enough beds for the
+          whole party.
+    \item \textbf{Choose a volunteer}: the closest one to the \emph{first pickup} (or to the user,
+          for transport) who has enough carrying capacity or seats, has reported a position in the
+          last 15 minutes, and has not already rejected this request.
+\end{enumerate}
+
+For example, for 30\,L of water with a warehouse 2\,km away (20\,L), a depot 4\,km away (15\,L)
+and a truck 9\,km away (50\,L), the plan takes 20\,L from the warehouse and 10\,L from the depot,
+and picks the volunteer nearest the warehouse who can carry 30\,kg.
+
+The plan is executed as a \textbf{saga} of idempotent steps: it is first recorded on the request,
+so a crashed worker resumes with the same plan, then the stock and the volunteer's capacity are
+reserved with \textbf{version-checked (compare-and-set) writes}, and the request is marked
+matched and everyone is notified. If nothing is found, or another worker reserved the stock
+first, the reservations are given back and the request is retried after 30\,s, 2\,min and 5\,min,
+until its match window expires and it is marked \emph{unfulfilled}.
+
+\clearpage
+
+\section{Features of our architecture}
+
+\subsection{Big Data Management}
+
+ReliefLink's data layer is a custom \textbf{distributed, fault-tolerant store}: data is
+partitioned across \textbf{3 shards}, each shard is \textbf{replicated} on a primary and a
+replica storage node (Go, on MongoDB), and a single \textbf{Coordinator} manages the topology.
+
+\paragraph{Sharding.}
+Every record has a key whose middle part is a routing token, and the Coordinator sends it to
+shard $\mathrm{crc32}(\text{token}) \bmod 3$. The token is chosen per collection
+(\emph{hybrid sharding}): for resources and organisations it is the \textbf{geohash} of their
+location, so nearby stock lands on the same shard and a proximity search touches few shards; for
+requests, users and volunteers it is a prefix of their ID, which spreads them evenly. Queries
+that span shards run as a \textbf{scatter-gather}: the Coordinator queries every relevant shard
+in parallel and merges the results, flagging them as \emph{partial} if a shard is unavailable.
+
+\paragraph{Replication and consistency.}
+Every write is a \textbf{compare-and-set} on the shard's primary, then forwarded
+\textbf{synchronously} to all live replicas before it is acknowledged, so an acknowledged write
+survives the loss of any single node. Writes are journalled to disk, and each carries the shard's
+\textbf{term} (an epoch number), which lets the system prove which nodes hold every acknowledged
+write.
+
+\paragraph{Failure detection, leader election and recovery.}
+\begin{itemize}
+    \item Nodes send heartbeats to the Coordinator; three missed heartbeats mark a node
+          \textbf{down} and raise the shard's term.
+    \item If the primary fails, the Coordinator \textbf{promotes the replica}
+          (automatic failover). On a cold start it holds an \textbf{election} that only
+          considers nodes whose term proves they are up to date, so a stale node is never
+          made primary.
+    \item A node that comes back is \textbf{resynchronised}: it copies the shard's current
+          data from the primary before it serves again.
+\end{itemize}
+
+\paragraph{Secure by design.}
+Only internal services can reach the data, and only through the Coordinator: services never know
+where data lives, the storage nodes are not exposed outside the cluster, every internal call
+carries a shared \textbf{internal token}, and the \texttt{/internal} APIs are never routed by
+the Ingress. Users reach data only through the services' authenticated, role-checked APIs.
+
+\subsection{Server-sent events and notifications}
+
+Everyone involved in a request (the user, the volunteer and the organisation) is told about each
+step \textbf{as it happens}: a task offered, accepted, picked up, delivered. This is the job of
+the \textbf{Notification Service}.
+
+\paragraph{How it works.}
+\begin{enumerate}[noitemsep, topsep=2pt]
+    \item The browser asks for a short-lived, single-purpose \textbf{stream ticket} and opens a
+          \textbf{Server-Sent Events} (SSE) connection with it. A ticket is used because the
+          browser's SSE API cannot send an authorisation header, and it keeps the user's real
+          token out of URLs and logs.
+    \item The Notification Service replica holding the connection \textbf{binds its own queue}
+          to the routing key \texttt{notify.\{role\}.\{id\}}, so events for that person are
+          delivered to exactly that replica.
+    \item Services publish events to the notification exchange; the replica pushes them down
+          the open connection. On connect, a \texttt{resync} event makes the client refresh its
+          state, so nothing is missed after a reconnect.
+    \item If the person is \textbf{offline}, the event has no binding and falls to a
+          \emph{push} queue, from which one replica sends a fallback push notification.
+\end{enumerate}
+
+\paragraph{Live tracking.}
+The volunteer's app streams GPS positions over a \textbf{WebSocket}; they are relayed through a
+separate exchange to the user's SSE stream without touching the database, and a snapshot is
+saved at most once a minute for proximity matching.
+
+\paragraph{Why SSE.}
+Notifications flow one way, server to client, so SSE is simpler than a WebSocket: it is plain
+HTTP, passes through the Ingress (with buffering disabled and long timeouts), and the browser
+reconnects automatically. WebSockets are used only where the client sends data (GPS).
+
+\paragraph{Resync.}
+A \texttt{resync} event is not an update but a cue to re-read state: it is sent on every
+(re)connection and after a broker outage, so a client that missed events while disconnected
+fetches the current state from storage, which is always the source of truth.
+
+\subsection{Pub-Sub Model}
+
+The services communicate through \textbf{RabbitMQ} for all work that need not finish while the
+user waits. Producers publish an event and return at once; consumers process it in the
+background. Table~\ref{tab:rabbitmq} lists the exchanges and queues.
+
+\begin{table}[!htbp]
+    \centering
+    \small
+    \renewcommand{\arraystretch}{1.15}
+    \begin{tabular}{@{}>{\raggedright\arraybackslash}p{4.4cm}
+                       >{\raggedright\arraybackslash}p{2.2cm}
+                       >{\raggedright\arraybackslash}p{9.2cm}@{}}
+        \toprule
+        \textbf{Exchange / queue} & \textbf{Type} & \textbf{Purpose} \\
+        \midrule
+        \texttt{requests.exchange} $\rightarrow$ \texttt{matching.requests}
+            & direct, durable
+            & New and requeued requests, consumed by Matching Service workers. \\
+        \texttt{matching.retry.30s / 2m / 5m}
+            & TTL queues
+            & Delayed retries that dead-letter back to matching (backoff). \\
+        \texttt{matching.dead}
+            & durable queue
+            & Parking lot for messages that keep failing. \\
+        \texttt{notification.exchange}
+            & topic
+            & Routes \texttt{notify.\{role\}.\{id\}} events to the right SSE replica. \\
+        \texttt{notification.unrouted} $\rightarrow$ \texttt{notification.push}
+            & fanout
+            & Catches events for offline users, for a push notification. \\
+        \texttt{live\_tracking.exchange}
+            & topic, transient
+            & Relays GPS frames from volunteer to user. \\
+        \bottomrule
+    \end{tabular}
+    \caption{RabbitMQ topology}
+    \label{tab:rabbitmq}
+\end{table}
+
+\paragraph{Asynchronous processing.}
+Raising a request only stores it and publishes \texttt{request.created}; the user gets an
+immediate response while matching runs in the background. If no stock or volunteer is free
+within reach, the request is retried after 30\,s, 2\,min and 5\,min; each attempt searches
+outwards from the request, ring by ring.
+
+\paragraph{Key features.}
+\begin{itemize}
+    \item \textbf{Independent scaling}: producers and consumers are decoupled, so each service
+          scales on its own (2--4 pods by CPU). Matching workers are \emph{competing consumers}
+          on one queue, so adding pods adds throughput.
+    \item \textbf{Reliable delivery}: publisher confirms, durable queues and persistent
+          messages; consumers acknowledge only after all their writes are done.
+    \item \textbf{Idempotent consumers}: RabbitMQ delivers at least once, so every handler is
+          safe to run twice; reservations use compare-and-set writes, so nothing is
+          double-booked.
+    \item \textbf{Resilient to broker outages}: nothing that changes a request's state depends
+          on the broker. If RabbitMQ is down, requests are still saved, a maintenance loop
+          republishes them when it returns, and clients recover their state with
+          \texttt{resync}.
+    \item \textbf{One source of topology}: all exchanges, queues and bindings are declared once
+          in a definitions file loaded by the broker at startup, so services cannot disagree
+          about them.
+\end{itemize}
+
+\section{Application Dashboards}
+\label{sec:dashboards}
+
+Each role works from its own dashboard (Figure~\ref{fig:ui}): the user raises and follows
+requests, the volunteer goes on duty and handles tasks, and the organisation manages its stock
+and handovers.
+
+\begin{figure}[!htbp]
+    \centering
+    \captionsetup[subfigure]{font=footnotesize}
+    \begin{subfigure}[b]{0.49\linewidth}
+        \centering
+        \adjustimage{trim={0 {0.27\height} {0.15\width} 0}, clip,
+                     width=\linewidth, height=4.2cm, keepaspectratio}{user.jpeg}
+        \caption{User: raising a request (type of help, quantity, location)}
+        \label{fig:ui-user}
+    \end{subfigure}
+    \hfill
+    \begin{subfigure}[b]{0.49\linewidth}
+        \centering
+        \adjustimage{trim={0 {0.52\height} {0.13\width} 0}, clip,
+                     width=\linewidth, height=4.2cm, keepaspectratio}{volunteer.jpeg}
+        \caption{Volunteer: on-duty switch, free capacity and assigned tasks}
+        \label{fig:ui-volunteer}
+    \end{subfigure}
+
+    \vspace{0.3cm}
+
+    \begin{subfigure}[b]{0.6\linewidth}
+        \centering
+        % add the screenshot as assets/organisation.jpeg; until then a placeholder box is shown
+        \IfFileExists{assets/organisation.jpeg}{%
+            \adjustimage{width=\linewidth, height=4.2cm, keepaspectratio}{organisation.jpeg}%
+        }{%
+            \fbox{\parbox[c][3.5cm][c]{0.9\linewidth}{\centering organisation.jpeg}}%
+        }
+        \caption{Organisation: inventory, shelter beds and pickups}
+        \label{fig:ui-organisation}
+    \end{subfigure}
+    \caption{ReliefLink's role-specific dashboards}
+    \label{fig:ui}
+\end{figure}
+
+\clearpage
+
+\section{Application Testing}
+
+ReliefLink is tested at three levels, from fast isolated checks to the whole system under load.
+The unit and integration tests need nothing running and run in the pipeline's \emph{Test} stage,
+with coverage reported to SonarQube; the k6 tests run against the deployed system.
+
+\subsection{Unit Tests}
+
+Each module's logic is tested on its own, with its dependencies replaced by fakes:
+\begin{itemize}
+    \item \textbf{Coordinator (Go, 68 tests)}: the cluster logic against \emph{fake storage nodes}
+          that can be silenced, slowed or made to fail: registration and heartbeats, elections
+          and failover, replicated writes, shard routing, scatter-gather queries, recovery sync,
+          and terms surviving restarts.
+    \item \textbf{Storage node (Go, 30 tests)}: routing, the internal-token check, input
+          validation and the query filter.
+    \item \textbf{Spring services (JUnit 5)}: pure logic such as geohashing, quantities, status
+          rules, JWT security and the \emph{matching algorithm} (nearest stock first, the
+          closest free volunteer), plus the storage client against a fake Coordinator.
+    \item \textbf{Client (Vitest, 50 tests)}: data models, the API layer (tokens, errors,
+          session expiry), components, and screen flows such as register, login and password
+          reset.
+\end{itemize}
+
+\subsection{Integration Tests}
+
+Each Spring service is started whole (\texttt{@SpringBootTest}) and driven through its real HTTP
+API. Its neighbours are replaced: storage by a \textbf{fake Coordinator} (a real HTTP server),
+RabbitMQ by a \textbf{recording publisher}, and time by a \textbf{controllable clock}, so retries
+and timeouts run instantly. The flows covered include authentication and password reset, the full
+delivery lifecycle, cancel and retry, shelter and transport, matching with no stock and later
+recovery, role-based security, and live updates over SSE and WebSocket. In total the four Spring
+services have 309 tests across both levels.
+
+At the system level, an \textbf{end-to-end script} (92 checks) walks every feature in order
+against the running application, from storage health to a complete delivery and a password
+reset read from the email catcher.
+
+\subsection{Load tests using k6}
+
+\textbf{k6} drives the deployed system with virtual users. \textbf{12 functional tests} (one
+user, every check must pass) cover each API area, including an \emph{authorization} test that
+every role-only endpoint refuses the other roles. The performance tests
+(Table~\ref{tab:k6-tests}) replay a realistic mix of users: 55\% people in need,
+20\% organisations, 20\% volunteers and 5\% logins.
+
+\begin{table}[!htbp]
+    \centering
+    \small
+    \renewcommand{\arraystretch}{1.1}
+    \begin{tabular}{@{}>{\raggedright\arraybackslash}p{3.1cm}
+                       >{\raggedright\arraybackslash}p{6.2cm}
+                       >{\raggedright\arraybackslash}p{6.5cm}@{}}
+        \toprule
+        \textbf{Test} & \textbf{Shape} & \textbf{Passes when} \\
+        \midrule
+        Smoke      & 2 users, 30 s & every check passes \\
+        Load       & ramp to 50 users and hold (13 min) & $<1\%$ errors, p95 $<800$ ms \\
+        Stress     & 50 $\rightarrow$ 400 users in steps & p95 $<2$ s; stops above 10\% errors \\
+        Spike      & 5 $\rightarrow$ 300 users in 10 s & $<5\%$ errors, recovers afterwards \\
+        Soak       & 30 users for about 2 hours & as Load, throughout (leaks, drift) \\
+        Breakpoint & arrivals rising to 500/s & finds the rate at which it breaks \\
+        Matching throughput & 2 new requests/s for 3 min & 95\% matched, p95 time to match $<5$ s \\
+        \bottomrule
+    \end{tabular}
+    \caption{k6 performance tests}
+    \label{tab:k6-tests}
+\end{table}
+
+Further tests open 100 GPS WebSockets at once and load the Coordinator directly, including
+concurrent updates to one record (no update may be lost or doubled). \textbf{Resilience tests}
+keep steady traffic running while something breaks (killing a shard's primary storage node,
+restarting pods, or pushing load until the autoscalers add pods) and check that errors stay
+below 2\%.
+
+\clearpage
+
+\section{Deployment Architecture and Pipeline}
+
+The project is built, tested, secured and deployed by one \textbf{Jenkins} pipeline. It turns a
+commit into running containers: tests and security scans, \textbf{Docker} images pushed to
+Docker Hub, a deployment to \textbf{Kubernetes} (Minikube) automated with \textbf{Ansible},
+and checks against the running system.
+
+\subsection{Jenkins}
+
+The pipeline is a \textbf{declarative pipeline} defined in the repository's \texttt{Jenkinsfile}
+(\emph{pipeline as code}), so it is versioned and reviewed with the code.
+
+\paragraph{Triggers and notifications.}
+A \textbf{GitHub webhook} triggers a build on every push (the job's \emph{GitHub hook trigger
+for Git SCM polling}), so no polling is needed. When a build finishes, the pipeline's
+\texttt{post} section can \textbf{email} the team through Gmail SMTP, with the images built and
+links to the build's console log, the application, Grafana and Prometheus
+(Figure~\ref{fig:jenkins-email}).
+
+\paragraph{Building only what changed.}
+Each of the 7 images is built from its own folder. A \emph{Detect changed services} stage
+compares the commit with the last successful build's and selects only the services whose folder
+changed: only their tests, security scans, SonarQube analysis, image builds and Trivy scans run.
+The images of unchanged services are not rebuilt; their images from the last successful build
+get this build's tag directly on Docker Hub (\texttt{docker buildx imagetools create}), so the
+deployment still uses a single tag for every service. A change to one service therefore costs one
+service's tests and one image build instead of seven. The first build, a change to the build
+script, or the \texttt{BUILD\_ALL} parameter rebuilds everything.
+
+\paragraph{Jenkins constructs and configuration.}
+\begin{itemize}
+    \item \textbf{Options}: \texttt{timestamps()}, \texttt{disableConcurrentBuilds()} (one build
+          at a time on the shared cluster), \texttt{buildDiscarder} (keep the last 10 builds),
+          a 90-minute \texttt{timeout}, and \texttt{skipDefaultCheckout} so that the checkout
+          appears as its own stage.
+    \item \textbf{Parameters}: nothing machine-specific is hard-coded. String parameters set the
+          Docker Hub account and the ID of its credential, the image platform, the tools'
+          \texttt{PATH}, the Minikube profile, the app's host name, the cluster's fixed IP and the
+          email settings; boolean parameters (\texttt{BUILD\_ALL}, \texttt{RUN\_TESTS},
+          \texttt{SONAR}, \texttt{PUSH\_IMAGES}, \texttt{DEPLOY}) switch the optional stages,
+          using \texttt{when \{ expression \{ \dots \} \}}.
+    \item \textbf{Environment}: the image tag is the build number (\texttt{IMAGE\_TAG}), plus the
+          values derived from the parameters.
+    \item \textbf{Parallel stages} for tests, security scans and image builds, each lane running
+          only for the changed services, and \textbf{nested sequential stages} for verification
+          on a throwaway cluster.
+    \item \textbf{Credentials}, injected with \texttt{withCredentials} and masked in logs: only
+          the vault password (\emph{secret file}), the Docker Hub token (\emph{username with
+          password}), the SonarQube token (\emph{secret text}) and, optionally, the Gmail app
+          password. The application's own secrets stay in the encrypted vault in the repository.
+    \item A shared Groovy function, \texttt{deployReliefLink()}, used by both deployments.
+    \item \textbf{Post actions}: always publish JUnit test results, archive the security
+          reports, and remove old local images; a \texttt{cleanup} block always deletes the
+          throwaway test cluster.
+\end{itemize}
+
+Table~\ref{tab:pipeline-stages} lists the stages in order, and Figure~\ref{fig:jenkins} shows a
+complete successful run.
+
+\begin{table}[!htbp]
+    \centering
+    \small
+    \renewcommand{\arraystretch}{1.12}
+    \begin{tabular}{@{}r>{\raggedright\arraybackslash}p{4.1cm}
+                        >{\raggedright\arraybackslash}p{11.3cm}@{}}
+        \toprule
+        & \textbf{Pipeline stage} & \textbf{What it does} \\
+        \midrule
+        1 & Check build tools & Puts the tools' folders on the path and prints the versions of Git, Go, Java, Maven, Node, Python and Docker. \\
+        2 & Checkout & Checks out the commit from GitHub and notes the last successful build. \\
+        3 & Detect changed services & Selects the images whose source folder changed since the last successful build; the others are reused. \\
+        4 & Test \emph{(4 parallel lanes)} & For the changed services: Go tests; Spring Boot unit and integration tests (two lanes of two services); client tests (Vitest). Produces coverage. \\
+        5 & Security scans \emph{(parallel)} & \texttt{gosec} and \texttt{govulncheck} on changed Go code; \texttt{npm audit} on the client if it changed. \\
+        6 & SonarQube quality gates & Starts SonarQube, analyses the changed projects with coverage, and fails if a quality gate fails. \\
+        7 & Build images \emph{(4 lanes)} & Builds the changed images, tagged with the build number and \texttt{latest}. \\
+        8 & Scan images (Trivy) & Fails on any fixable HIGH or CRITICAL vulnerability in the built images. \\
+        9 & Push images & Logs in to Docker Hub with the token (via stdin), pushes the built images and retags the reused ones. \\
+        10 & Prepare deployment tools & Installs pinned Ansible and the \texttt{kubernetes.core} collection in a virtual environment. \\
+        11 & Verify in disposable Minikube & Starts a fresh cluster for this build, deploys with Ansible, runs the end-to-end and k6 tests and an OWASP ZAP scan, then deletes the cluster. \\
+        12 & Deploy ReliefLink & Deploys the verified images with Ansible to the long-running cluster, which has a fixed IP. \\
+        13 & Check ReliefLink on \texttt{relieflink.local} & Checks that the app, Grafana and Prometheus answer through the Ingress at \texttt{relieflink.local}, \texttt{grafana.relieflink.local} and \texttt{prometheus.relieflink.local}. \\
+        \bottomrule
+    \end{tabular}
+    \caption{Jenkins pipeline stages}
+    \label{tab:pipeline-stages}
+\end{table}
+
+\begin{figure}[!htbp]
+    \centering
+    \captionsetup[subfigure]{font=footnotesize}
+    \begin{subfigure}[b]{0.69\linewidth}
+        \centering
+        \adjustimage{trim={0 {0.17\height} 0 0}, clip,
+                     width=\linewidth, height=4.2cm, keepaspectratio}{jenkins.jpeg}
+        \caption{Stage view of build \#9: every stage passed}
+        \label{fig:jenkins-stages}
+    \end{subfigure}
+    \hfill
+    \begin{subfigure}[b]{0.29\linewidth}
+        \centering
+        \adjustimage{trim={0 {0.48\height} 0 {0.12\height}}, clip,
+                     width=\linewidth, height=4.2cm, keepaspectratio}{email_notification_jenkins.jpeg}
+        \caption{Email on success}
+        \label{fig:jenkins-email}
+    \end{subfigure}
+    \caption{The ReliefLink Jenkins pipeline and its build notification}
+    \label{fig:jenkins}
+\end{figure}
+
+A build is deployed for real only after it has passed every test and scan \emph{and} worked on
+a clean, throwaway cluster, so a broken build never reaches the running system.
+
+\subsection{Docker Containerisation}
+
+Each of the 7 components has a \textbf{multi-stage Dockerfile}: a \emph{build} stage compiles
+the code, and a small \emph{runtime} stage contains only the result (Table~\ref{tab:images}).
+Compilers, build tools and source code never ship, which makes the images small and reduces their
+attack surface. A script (\texttt{deploy/images.sh}) builds, scans, pushes and cleans the images
+for the pipeline.
+
+\begin{table}[!htbp]
+    \centering
+    \footnotesize
+    \renewcommand{\arraystretch}{1.2}
+    \begin{tabular}{@{}>{\raggedright\arraybackslash}p{3.6cm}
+                       >{\raggedright\arraybackslash}p{5.6cm}
+                       >{\raggedright\arraybackslash}p{6.6cm}@{}}
+        \toprule
+        \textbf{Image} & \textbf{Build stage} & \textbf{Runtime stage} \\
+        \midrule
+        Coordinator, storage node & \texttt{golang:1.27.5-alpine} & \texttt{distroless/static-debian13:nonroot} \\
+        4 Spring Boot services & \texttt{maven:3.9.9-eclipse-temurin-21} & \texttt{distroless/java21-debian13:nonroot} \\
+        Client & \texttt{node:20.20-alpine} & \texttt{nginx-unprivileged:1.31-alpine} \\
+        \bottomrule
+    \end{tabular}
+    \caption{Our images and their base images}
+    \label{tab:images}
+\end{table}
+
+The runtime images are \textbf{distroless} (no shell or package manager) or unprivileged nginx,
+and all run as a \textbf{non-root} user. The images are pushed to \textbf{Docker Hub}, from
+which the cluster pulls them. Besides our own images, the deployment and the pipeline use the
+public images in Table~\ref{tab:public-images}.
+
+\begin{table}[!htbp]
+    \centering
+    \small
+    \renewcommand{\arraystretch}{1.12}
+    \begin{tabular}{@{}>{\raggedright\arraybackslash}p{2.6cm}
+                       >{\raggedright\arraybackslash}p{13.2cm}@{}}
+        \toprule
+        \textbf{Used for} & \textbf{Images} \\
+        \midrule
+        Platform   & \texttt{mongo:7.0}, \texttt{rabbitmq:3.13-management}, \texttt{axllent/mailpit} (email catcher) \\
+        Monitoring & \texttt{prom/prometheus}, \texttt{prom/alertmanager}, \texttt{grafana/loki}, \texttt{grafana/alloy}, \texttt{grafana/grafana} \\
+        Pipeline   & \texttt{aquasec/trivy}, \texttt{zaproxy/zap-stable}, \texttt{sonarqube}, \texttt{sonarsource/sonar-scanner-cli} \\
+        \bottomrule
+    \end{tabular}
+    \caption{Public images used by the deployment and the pipeline}
+    \label{tab:public-images}
+\end{table}
+
+\subsection{Ansible}
+
+Ansible automates the whole Kubernetes deployment with one command,
+\texttt{ansible-playbook deploy.yml}. It runs on the build machine and talks to the cluster's API
+through the \texttt{kubernetes.core} collection.
+
+\paragraph{Roles.}
+The playbook runs six roles in dependency order. Each applies its Kubernetes objects from
+\textbf{Jinja2 templates} and then \textbf{waits} until they are ready, so the next role never
+starts on a broken base:
+\begin{enumerate}[noitemsep, topsep=2pt]
+    \item \textbf{cluster}: checks the cluster is reachable and creates the namespaces.
+    \item \textbf{secrets}: turns the vault values into a Kubernetes Secret.
+    \item \textbf{platform}: deploys MongoDB, RabbitMQ (with its queues preloaded) and Mailpit.
+    \item \textbf{storage}: deploys the Coordinator and the 3 shards, and waits until every
+          shard has elected a primary.
+    \item \textbf{app}: deploys the 4 services, the client, their autoscalers and the Ingress.
+    \item \textbf{monitoring}: deploys the observability stack: Prometheus, Alertmanager,
+          Loki, Alloy and Grafana.
+\end{enumerate}
+
+\paragraph{Templates and variables.}
+One template can generate many objects: for example, a single loop produces all three shards, and
+another produces the four services. Settings such as replica counts, image tag and host names
+live in one variables file, and the pipeline overrides the image tag with the build number.
+Components that read their configuration only at start-up (RabbitMQ, Prometheus, Alertmanager,
+Alloy, Grafana) carry a checksum of it, so a configuration change restarts them automatically.
+
+\paragraph{Ansible Vault.}
+Secrets (the JWT signing key, the internal service token, and the database and broker passwords)
+are kept in an \textbf{encrypted Ansible Vault} file, committed to the repository: without the
+vault password it is unreadable. Ansible decrypts it only in memory during the deployment and
+hides the values from its output (\texttt{no\_log}). Jenkins stores only the vault password, as a
+secret-file credential; changing a secret means editing the vault (\texttt{ansible-vault edit})
+and pushing.
+
+\paragraph{Idempotent.}
+Every task declares the desired state, so running the playbook again changes only what differs.
+A new build is rolled out by running the same playbook with a new image tag.
+
+\subsection{Kubernetes}
+
+ReliefLink runs on \textbf{Minikube} (a single-node Kubernetes cluster in Docker) with the
+\textbf{ingress} and \textbf{metrics-server} add-ons. The pipeline keeps a long-running cluster
+for the live app, and creates a separate, throwaway cluster to verify each build
+(Figure~\ref{fig:k8s}).
+
+\begin{itemize}
+    \item \textbf{Namespaces}: \texttt{relieflink} for the app and \texttt{monitoring} for the
+          observability stack.
+    \item \textbf{Deployments} for the stateless parts (4 services, client, Mailpit), and
+          \textbf{StatefulSets} with \textbf{persistent volume claims} for everything that holds
+          data: the 6 storage nodes, the Coordinator, MongoDB, RabbitMQ and Loki.
+    \item \textbf{Horizontal Pod Autoscalers}: each service runs 2 to 4 pods and scales out when
+          average CPU passes 70\%, using metrics-server.
+    \item \textbf{Services} give every component a stable internal name; an \textbf{Ingress}
+          (NGINX) exposes only the client at \texttt{relieflink.local}, and the client's nginx
+          proxies the API to the services.
+    \item \textbf{Probes}: startup, readiness and liveness checks, so traffic only reaches ready
+          pods and stuck pods are restarted.
+    \item \textbf{Resource requests and limits} on every container, and a \textbf{security
+          context} that runs every pod as a non-root user.
+    \item \textbf{Secrets} and \textbf{ConfigMaps} for credentials and configuration, and
+          least-privilege \textbf{RBAC}: Prometheus may only list the app's pods, and Alloy may
+          only read their logs.
+\end{itemize}
+
+\begin{figure}[!htbp]
+    \centering
+    \adjustimage{trim={{0.1\width} 0 0 0}, clip,
+                 width=\linewidth, height=5.5cm, keepaspectratio}{k8s.jpeg}
+    \caption{The \texttt{relieflink} namespace in the Kubernetes Dashboard: events of a rollout
+             of build~9 (pods scheduled, images pulled, replica sets scaled)}
+    \label{fig:k8s}
+\end{figure}
+
+\subsection{Logging and Monitoring Tools}
+
+\paragraph{Metrics.}
+Every component exposes \textbf{Prometheus} metrics: the Spring services through Micrometer
+(\texttt{/actuator/prometheus}), the Go Coordinator and storage nodes through the Prometheus Go
+client, and RabbitMQ through its plugin. In Kubernetes, Prometheus \textbf{discovers pods
+automatically} from their annotations and scrapes them every 10 seconds. It monitors:
+\begin{itemize}
+    \item \textbf{Services}: request rate, latency (p95), 4xx and 5xx errors, and which
+          components are up.
+    \item \textbf{Matching}: requests waiting or parked for retry, dead-lettered messages, time
+          to match, outcomes, and requests going unfulfilled.
+    \item \textbf{Storage tier}: the primary of each shard, terms, node states, elections, and
+          storage latency.
+    \item \textbf{Live updates and security}: open event streams and GPS sockets, failed logins,
+          password-reset activity, refused tokens and wrong pickup or delivery codes.
+\end{itemize}
+
+\paragraph{Logging.}
+All services write \textbf{structured JSON logs}, and every request carries a request ID (set by
+the Ingress) through all services, so one user action can be followed across the system.
+\textbf{Grafana Alloy} collects the logs of every pod in the app namespace, reading them through
+the Kubernetes API rather than from the node's files, labels each line with its service and log
+level, and ships it to \textbf{Loki}, which stores and indexes the logs (on a persistent volume).
+The logs can be searched in Grafana (Figure~\ref{fig:grafana-logs}), for example all errors of
+one service, or every line carrying one request ID.
+
+\paragraph{Dashboards and alerts.}
+\textbf{Grafana} is provisioned automatically with Prometheus and Loki as data sources and
+\textbf{five dashboards}: Services, Requests \& Matching, Storage tier, Live updates \& security,
+and Logs. \textbf{13 alert rules} cover failures (a shard without a primary, a blocked election,
+a node, service or Coordinator down), performance (high error rate, slow responses, a matching
+backlog, dead-lettered or unfulfilled requests) and attacks (bursts of failed logins or password
+resets, and code guessing). Prometheus sends firing alerts to \textbf{Alertmanager}, which groups
+them and \textbf{emails} the team, including a second email when an alert is resolved
+(Figure~\ref{fig:monitoring}).
+
+\begin{figure}[!htbp]
+    \centering
+    \captionsetup[subfigure]{font=footnotesize}
+    \begin{subfigure}[b]{0.49\linewidth}
+        \centering
+        \adjustimage{trim={{0.106\width} {0.13\height} 0 0}, clip,
+                     width=\linewidth, height=4.2cm, keepaspectratio}{graphana.jpeg}
+        \caption{\emph{Live updates \& security} dashboard: event streams, GPS sockets,
+                 broker traffic, failed logins and refused tokens}
+        \label{fig:grafana}
+    \end{subfigure}
+    \hfill
+    \begin{subfigure}[b]{0.49\linewidth}
+        \centering
+        \adjustimage{trim={{0.106\width} 0 0 0}, clip,
+                     width=\linewidth, height=4.2cm, keepaspectratio}{graphana_logs.jpeg}
+        \caption{\emph{Logs} dashboard: log lines per second by level and the pods' logs from
+                 Loki, filterable by service, level and request ID}
+        \label{fig:grafana-logs}
+    \end{subfigure}
+
+    \vspace{0.3cm}
+
+    \begin{subfigure}{\linewidth}
+        \centering
+        \adjustimage{width=\linewidth, height=5cm, keepaspectratio}{prometheus.jpeg}
+        \caption{Prometheus alert rules for matching and security}
+        \label{fig:prometheus}
+    \end{subfigure}
+    \caption{Monitoring ReliefLink: Grafana dashboards for metrics and logs, and the Prometheus
+             alert rules}
+    \label{fig:monitoring}
+\end{figure}
+
+\subsection{DevSecOps Tools}
+
+\textbf{DevSecOps} builds security into every stage of the delivery pipeline instead of
+checking it at the end. In ReliefLink, every build passes \textbf{six automated security gates}
+(Table~\ref{tab:security-gates}), covering our own code, our dependencies, the container images
+and the running application, and any finding above a set severity fails the build.
+
+\begin{table}[!htbp]
+    \centering
+    \small
+    \renewcommand{\arraystretch}{1.12}
+    \begin{tabular}{@{}>{\raggedright\arraybackslash}p{2.6cm}
+                       >{\raggedright\arraybackslash}p{4.2cm}
+                       >{\raggedright\arraybackslash}p{9cm}@{}}
+        \toprule
+        \textbf{Tool} & \textbf{Checks} & \textbf{Fails the build on} \\
+        \midrule
+        SonarQube & all code (7 projects) & a failed quality gate (bugs, vulnerabilities, coverage) \\
+        gosec & Go source code & a medium or higher security issue \\
+        govulncheck & Go dependencies and Go itself & a known vulnerability our code can reach \\
+        npm audit & client dependencies & a high or critical advisory \\
+        Trivy & the 7 Docker images & a fixable HIGH or CRITICAL vulnerability \\
+        OWASP ZAP & the running application & a new failing rule (headers, cookies, leaks) \\
+        \bottomrule
+    \end{tabular}
+    \caption{Security gates in the pipeline}
+    \label{tab:security-gates}
+\end{table}
+
+Risks we accept are listed with a reason, and for Trivy with an \textbf{expiry date} after which
+the scan fails again, so nothing stays ignored by accident.
+
+\subsubsection{SonarQube}
+
+SonarQube performs \textbf{static analysis} of all code: it finds bugs, vulnerabilities,
+security hotspots, code smells and duplication, and records \textbf{test coverage}. It runs
+self-hosted in Docker, and the pipeline starts it before the scan. Each of the 7 components is a
+SonarQube project: the Spring services are analysed with the Maven plugin (coverage from JaCoCo),
+and the Go services and the client with the scanner CLI (coverage from \texttt{go test} and
+Vitest). \texttt{gosec}'s findings are imported too, so all issues are in one place. The pipeline
+waits for each project's \textbf{quality gate} and fails if any gate fails.
+
+\subsubsection{Go-SecOps}
+
+Two tools secure the Go services (the Coordinator and the storage nodes):
+\begin{itemize}
+    \item \textbf{gosec} scans the source code for insecure patterns: unchecked errors,
+          injection, weak cryptography, unsafe file permissions and HTTP servers without
+          timeouts. Medium and higher issues fail the build.
+    \item \textbf{govulncheck} checks the Go modules \emph{and the Go standard library} against
+          the Go vulnerability database, and reports only vulnerabilities our code actually
+          calls. For example, it flagged four standard-library vulnerabilities in Go 1.27.4
+          (\texttt{net/http}, \texttt{encoding/json}), and the build stayed red until we moved
+          to Go 1.27.5.
+\end{itemize}
+
+\subsubsection{Trivy}
+
+Trivy scans every built image, including the base image's operating-system packages, for known
+vulnerabilities. Fixable HIGH and CRITICAL findings fail the build before anything is pushed.
+
+\subsubsection{npm audit}
+
+npm audit checks the client's JavaScript dependencies against the npm advisory database and
+fails on high or critical advisories.
+
+\subsubsection{OWASP ZAP}
+
+OWASP ZAP (Zed Attack Proxy) tests the \textbf{running application} from the outside, the way an
+attacker's browser would see it. In the pipeline it runs a \textbf{baseline scan} against the
+throwaway test cluster, through the Ingress at \texttt{relieflink.local}: a \emph{spider} first
+crawls the app for a minute to discover its pages and resources, and ZAP then
+\textbf{passively} inspects every request and response. A passive scan only observes; it sends
+no attacks, so it is safe to run on every build.
+
+\paragraph{What it tests.}
+The baseline scan applies 58 passive rules, grouped in Table~\ref{tab:zap-checks}.
+
+\begin{table}[!htbp]
+    \centering
+    \small
+    \renewcommand{\arraystretch}{1.12}
+    \begin{tabular}{@{}>{\raggedright\arraybackslash}p{3.4cm}
+                       >{\raggedright\arraybackslash}p{12.4cm}@{}}
+        \toprule
+        \textbf{Area} & \textbf{Examples of checks} \\
+        \midrule
+        Security headers
+            & Content Security Policy present, anti-clickjacking (\texttt{X-Frame-Options}),
+              \texttt{X-Content-Type-Options}, Strict-Transport-Security, cross-origin policies. \\
+        Cookies and sessions
+            & \texttt{HttpOnly}, \texttt{Secure} and \texttt{SameSite} flags, loosely scoped
+              cookies, cookie poisoning, session IDs in URLs. \\
+        Information leaks
+            & Server and \texttt{X-Powered-By} headers, debug error messages, stack traces,
+              private IP addresses, hashes, timestamps, personal data (PII), secrets in URLs or
+              the \texttt{Referer} header, suspicious comments. \\
+        Cross-site scripting (XSS)
+            & User-controllable HTML attributes, JavaScript events and character sets that could
+              let injected input run as script. \\
+        Third-party code
+            & Known-vulnerable JavaScript libraries (via Retire.js), scripts from other domains or
+              known-malicious hosts (e.g.\ the compromised \emph{polyfill} CDN). \\
+        Transport and redirects
+            & Mixed HTTP/HTTPS content, insecure form posts, off-site and oversized redirects. \\
+        Caching and CORS
+            & Cache-control on sensitive responses, overly permissive cross-domain access. \\
+        Authentication
+            & Weak authentication methods, missing anti-CSRF protection on forms. \\
+        \bottomrule
+    \end{tabular}
+    \caption{What the OWASP ZAP baseline scan checks}
+    \label{tab:zap-checks}
+\end{table}
+
+\paragraph{Result.}
+On the current build, \textbf{54 rules pass}, \textbf{0 raise warnings} and \textbf{0 fail}; three
+give informational notes and one does not apply. The scan fails the build if any rule raises a
+new warning or failure, so a change that, for example, drops a security header or leaks a server
+version is caught before deployment.
+
+\clearpage
+
+\section{Conclusion}
+
+ReliefLink demonstrates a complete DevOps framework that automates the entire software
+development life cycle for a real-world, domain-specific system that combines \textbf{Big Data}
+and \textbf{DevSecOps}. Every push to GitHub triggers a Jenkins pipeline that builds, tests,
+secures, containerises and deploys the application to Kubernetes, with no manual step: Docker
+images are pushed to Docker Hub and rolled out by modular Ansible roles with secrets kept in
+Ansible Vault, while readiness-gated rolling updates deliver new versions with \textbf{zero
+downtime} and Horizontal Pod Autoscalers scale each service with demand. On the
+\textbf{Big Data} side, the application rests on a custom distributed data layer that shards
+data by location, replicates every write, and recovers automatically from node failures through
+leader election, all accessible only through a single, authenticated Coordinator; an
+event-driven pub-sub design lets every service scale independently. On the
+\textbf{DevSecOps} side, six automated security gates (SonarQube, gosec, govulncheck, npm audit,
+Trivy and OWASP ZAP) check our code, dependencies, images and the running application on every
+build, and a build is promoted only after it has passed every test and worked on a fresh,
+throwaway cluster. Prometheus, Grafana and Loki, a lightweight equivalent of the ELK stack, give
+full visibility through metrics, centralised logs, dashboards and alerts. Together, these show
+how DevOps and security practices can deliver a scalable, fault-tolerant and secure platform
+for coordinating emergency relief.
+
+\end{document}
