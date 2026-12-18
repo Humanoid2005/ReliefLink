@@ -93,8 +93,9 @@ no image, but the build still deploys and tests the whole system.
 - Publishes the JUnit test results.
 - Archives `secops/reports/**` with the build: coverage, gosec, Trivy, ZAP and k6 reports.
 - Removes older local images, so the disk doesn't fill up.
-- Emails the result (with the images built, and the `relieflink.local` links after a deploy) through Gmail SMTP.
-  A failure to send the email does not fail the build.
+- If `EMAIL_CREDENTIALS` is set, emails the result (with the images built, and the
+  `relieflink.local` links after a deploy) through Gmail SMTP. A failure to send the email does
+  not fail the build.
 
 ## Why it's shaped this way
 
@@ -119,13 +120,13 @@ Chosen with *Build with Parameters*. Jenkins only shows them after the first run
 | Parameter | Default | What it sets |
 |---|---|---|
 | `DOCKERHUB_USER` | `humanoid2005` | the Docker Hub account the images are pushed to and deployed from |
-| `DOCKERHUB_CREDENTIALS` | `relieflink-dockerhub` | the Jenkins credential holding that account's token |
+| `DOCKERHUB_CREDENTIALS` | `dockerhub` | the Jenkins credential holding that account's token |
 | `IMAGE_PLATFORM` | `linux/amd64` | the platform the images are built for; must match the Minikube node |
 | `TOOLS_PATH` | `/snap/bin:/usr/local/go/bin:/usr/local/bin` | folders put in front of `PATH` (Jenkins does not read your shell profile) |
 | `MINIKUBE_PROFILE` | `relieflink-ci` | the long-running cluster's profile |
 | `APP_HOST` | `relieflink.local` | the host name the Ingress serves the app on; Grafana and Prometheus get `grafana.` and `prometheus.` in front of it |
 | `CLUSTER_IP` | `192.168.200.10` | the fixed IP of the long-running cluster, which `/etc/hosts` points the host names at |
-| `EMAIL_CREDENTIALS` | `jenkins-gmail-smtp` | the Jenkins credential for Gmail SMTP |
+| `EMAIL_CREDENTIALS` | empty | the Jenkins credential for Gmail SMTP; empty sends no build email |
 | `NOTIFY_EMAIL` | empty | who gets the email (empty: the Gmail account itself) |
 | `BUILD_ALL` | off | test, scan and build every service |
 | `RUN_TESTS` | on | tests, and the disposable-cluster verification |
@@ -133,17 +134,27 @@ Chosen with *Build with Parameters*. Jenkins only shows them after the first run
 | `PUSH_IMAGES` | on | the push, and with it the deploys: the clusters pull images from Docker Hub |
 | `DEPLOY` | on | both deploys and the checks on them |
 
-## Credentials
+## Secrets and credentials
 
-Stored in Jenkins (*Manage Jenkins → Credentials*), masked in the logs, never in the repository.
+The app's own secrets (JWT signing key, internal service token, MongoDB and RabbitMQ passwords,
+Grafana admin password) live in the **encrypted Ansible vault** `deploy/ansible/secrets.yml`, in
+the repository. Jenkins only holds the vault's password, and the tokens for outside services.
+To change an app secret, edit the vault and push; the next deploy uses it:
+
+```bash
+ansible-vault edit deploy/ansible/secrets.yml --vault-password-file ~/.ansible/relieflink-vault-pass
+```
+
+Jenkins credentials (*Manage Jenkins → Credentials*), masked in the logs. Keep each value only in
+the credential's secret field: Jenkins shows the ID and description in plain text, including in
+every checkout log.
 
 | ID | Type | Used by |
 |---|---|---|
-| `relieflink-dockerhub` | Username with password (Docker Hub account + access token) | Push images |
+| `ansible-vault-pass` | Secret file: the vault password file (`~/.ansible/relieflink-vault-pass`) | Deploys |
+| `dockerhub` | Username with password (Docker Hub account + access token) | Push images |
 | `sonar-token` | Secret text | SonarQube quality gates |
-| `relieflink-dev-vault` | Secret file: the encrypted `deploy/ansible/secrets.yml` | Deploys |
-| `ansible-vault-pass` | Secret file: the vault password | Deploys |
-| `jenkins-gmail-smtp` | Username with password (Gmail address + app password) | Build email |
+| any, set in `EMAIL_CREDENTIALS` | Username with password (Gmail address + app password) | Build email (optional) |
 
 ## Settings
 
@@ -158,7 +169,7 @@ Stored in Jenkins (*Manage Jenkins → Credentials*), masked in the logs, never 
    then restart Jenkins).
 2. Install Docker with buildx, Go, JDK 21, Maven, Node 20+, Python 3 with `venv`, kubectl,
    minikube, k6 and `lsof`. If any of them is outside `/usr/bin`, add its folder to `TOOLS_PATH`.
-3. Add the 5 credentials above.
+3. Add the credentials above (the first three; the email one only if you want build emails).
 4. Create a **Pipeline** job named `ReliefLink_Pipeline` with *Pipeline script from SCM*: Git,
    the repository URL, branch `*/main`, script path `Jenkinsfile`. Tick *GitHub hook trigger for
    GITScm polling* and add the webhook in the GitHub repository's settings.

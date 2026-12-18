@@ -9,12 +9,14 @@
 // this build's tag (deploy/images.sh retag), so the deployment still uses one tag for all seven.
 // BUILD_ALL rebuilds everything.
 //
-// Jenkins credentials (Manage Jenkins → Credentials); the ids of the first and last are parameters:
-//   relieflink-dockerhub  Username with password: Docker Hub account + access token
-//   sonar-token           Secret text: a SonarQube token      (only when SONAR is ticked)
-//   relieflink-dev-vault  Secret file: the encrypted ReliefLink development vault
-//   ansible-vault-pass    Secret file: the password for the development vault
-//   jenkins-gmail-smtp    Username with password: Gmail address and app password
+// Secrets: the app's own (JWT key, internal token, database and broker passwords) are in the
+// encrypted Ansible vault deploy/ansible/secrets.yml in this repository, so Jenkins only holds
+// the vault's password and the tokens for outside services (Manage Jenkins → Credentials):
+//   ansible-vault-pass  secret file credential holding the vault's password file
+//   dockerhub           username/password credential holding the Docker Hub account and its access token
+//   sonar-token         secret text credential holding a SonarQube token (only when SONAR is ticked)
+// The build email is optional: set EMAIL_CREDENTIALS to a username/password credential holding a
+// Gmail address and its app password. The Docker Hub and email credential ids are parameters.
 
 // The seven images, in build order, and their source folders (as in deploy/images.sh).
 def allImages() {
@@ -40,9 +42,10 @@ def changedFolders(List<String> images) {
     return changedImages(images).collect { folderOf(it) }.join(' ')
 }
 
+// Deploys with the vault in the repository (deploy/ansible/secrets.yml), opened with the
+// password from Jenkins.
 def deployReliefLink() {
-    withCredentials([file(credentialsId: 'relieflink-dev-vault', variable: 'RELIEFLINK_VAULT_FILE'),
-                     file(credentialsId: 'ansible-vault-pass', variable: 'ANSIBLE_VAULT_PASSWORD_FILE')]) {
+    withCredentials([file(credentialsId: 'ansible-vault-pass', variable: 'ANSIBLE_VAULT_PASSWORD_FILE')]) {
         dir('deploy/ansible') {
             sh '''
                 test "$(kubectl config current-context)" = "$MINIKUBE_PROFILE"
@@ -50,8 +53,7 @@ def deployReliefLink() {
                 "$RELIEFLINK_ANSIBLE/bin/ansible-playbook" deploy.yml \
                     -e "image_registry=$REGISTRY" \
                     -e "image_tag=$IMAGE_TAG" \
-                    -e "app_host=$APP_HOST" \
-                    -e "relieflink_vault_file=$RELIEFLINK_VAULT_FILE"
+                    -e "app_host=$APP_HOST"
             '''
         }
     }
@@ -75,7 +77,7 @@ pipeline {
     parameters {
         string(name: 'DOCKERHUB_USER', defaultValue: 'humanoid2005',
                 description: 'Docker Hub account the images are pushed to and deployed from')
-        string(name: 'DOCKERHUB_CREDENTIALS', defaultValue: 'relieflink-dockerhub',
+        string(name: 'DOCKERHUB_CREDENTIALS', defaultValue: 'dockerhub',
                 description: 'Id of the Jenkins "username with password" credential for that account')
         string(name: 'IMAGE_PLATFORM', defaultValue: 'linux/amd64',
                 description: 'Platform the images are built for; must match the Minikube node')
@@ -87,8 +89,8 @@ pipeline {
                 description: 'Host name the Ingress serves the app on (Grafana and Prometheus on grafana. and prometheus. in front of it)')
         string(name: 'CLUSTER_IP', defaultValue: '192.168.200.10',
                 description: 'Fixed IP of the long-running cluster, which /etc/hosts maps the host names to')
-        string(name: 'EMAIL_CREDENTIALS', defaultValue: 'jenkins-gmail-smtp',
-                description: 'Id of the Jenkins "username with password" credential for Gmail SMTP')
+        string(name: 'EMAIL_CREDENTIALS', defaultValue: '',
+                description: 'Id of a Jenkins "username with password" credential for Gmail SMTP (empty: no build email)')
         string(name: 'NOTIFY_EMAIL', defaultValue: '',
                 description: 'Who gets the build email (empty: the Gmail account itself)')
         booleanParam(name: 'BUILD_ALL', defaultValue: false,
@@ -275,7 +277,7 @@ pipeline {
         stage('Push images') {
             when { expression { params.PUSH_IMAGES } }
             steps {
-                withCredentials([usernamePassword(credentialsId: params.DOCKERHUB_CREDENTIALS ?: 'relieflink-dockerhub',
+                withCredentials([usernamePassword(credentialsId: params.DOCKERHUB_CREDENTIALS ?: 'dockerhub',
                         usernameVariable: 'DOCKER_USER', passwordVariable: 'DOCKER_TOKEN')]) {
                     sh '''
                         export DOCKER_CONFIG
@@ -392,11 +394,12 @@ pipeline {
         cleanup {
             script {
                 def result = currentBuild.currentResult
-                if (result in ['SUCCESS', 'FAILURE']) {
+                // No email credential set: no email.
+                if (params.EMAIL_CREDENTIALS && result in ['SUCCESS', 'FAILURE']) {
                     def deployed = result == 'SUCCESS' && params.PUSH_IMAGES && params.DEPLOY
                     catchError(buildResult: 'SUCCESS', catchInterruptions: false,
                             message: 'Could not send the ReliefLink build email') {
-                        withCredentials([usernamePassword(credentialsId: params.EMAIL_CREDENTIALS ?: 'jenkins-gmail-smtp',
+                        withCredentials([usernamePassword(credentialsId: params.EMAIL_CREDENTIALS,
                                 usernameVariable: 'SMTP_USER', passwordVariable: 'SMTP_PASSWORD')]) {
                             withEnv(["RELIEFLINK_BUILD_RESULT=${result}", "RELIEFLINK_DEPLOYED=${deployed}",
                                      "RELIEFLINK_NOTIFY=${params.NOTIFY_EMAIL ?: ''}"]) {

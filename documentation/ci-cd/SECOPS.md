@@ -51,7 +51,7 @@ All fixed:
 
 | Area | Measure |
 |---|---|
-| Secrets | none in git in plain text. Deploy secrets live in the encrypted **Ansible vault** and become a Kubernetes Secret; CI secrets (Docker Hub, Sonar token, kubeconfig, vault password) are **Jenkins credentials**, masked in logs |
+| Secrets | none in git in plain text. Deploy secrets live in the encrypted **Ansible vault** and become a Kubernetes Secret; CI secrets (vault password, Docker Hub token, Sonar token, optional Gmail app password) are **Jenkins credentials**, masked in logs |
 | Images | minimal bases: **distroless** for Java and Go (no shell, no package manager), unprivileged nginx for the client; versions pinned |
 | Pods | non-root, all Linux capabilities dropped, no privilege escalation; read-only root filesystem for the Java and Go services |
 | Network | only the client, Grafana and Prometheus are reachable from outside (ingress); every backend Service is internal, reached only through the client's nginx; metrics endpoints are never routed by the ingress |
