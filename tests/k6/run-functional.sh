@@ -11,11 +11,10 @@ HERE="$(cd "$(dirname "$0")" && pwd)"
 LOGS="$(cd "$HERE/../.." && pwd)/secops/reports"
 mkdir -p "$LOGS"
 SKIP="${SKIP:-}"
-# The snap's `k6` launcher can fail under snap-confine; the binary inside the snap still works
+# With the k6 snap, use the binary inside it: the snap's `k6` launcher refuses to run inside a
+# system service such as Jenkins, and stops the calling step when it does.
 K6=k6
-if ! k6 version >/dev/null 2>&1 && [[ -x /snap/k6/current/bin/k6 ]]; then
-  K6=/snap/k6/current/bin/k6
-fi
+[[ -x /snap/k6/current/bin/k6 ]] && K6=/snap/k6/current/bin/k6
 failed=()
 
 for test in "$HERE"/functional/*.test.js; do
