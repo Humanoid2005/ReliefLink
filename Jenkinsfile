@@ -1,13 +1,45 @@
 // ReliefLink CI/CD: check out, run every test, run the security checks, build, scan and push the
 // Docker images, deploy them to Kubernetes with Ansible, then test the running deployment
-// (end-to-end and k6 suites, OWASP ZAP).
+// (end-to-end and k6 suites, OWASP ZAP). Runs on a Linux Jenkins agent with Docker (and buildx),
+// Go, Java 21, Maven, Node, Python 3, kubectl, minikube and k6; the jenkins user must be in the
+// docker group.
 //
-// Jenkins credentials (Manage Jenkins → Credentials):
-//   relieflink-dockerhub  Username with password: iharshsinha + a Docker Hub access token
-//   sonar-token         Secret text: a SonarQube token      (only when SONAR is ticked)
+// Only what changed is rebuilt: a service whose folder is unchanged since the last successful
+// build skips its tests, scans and image build, and its image from that build is reused under
+// this build's tag (deploy/images.sh retag), so the deployment still uses one tag for all seven.
+// BUILD_ALL rebuilds everything.
+//
+// Jenkins credentials (Manage Jenkins → Credentials); the ids of the first and last are parameters:
+//   relieflink-dockerhub  Username with password: Docker Hub account + access token
+//   sonar-token           Secret text: a SonarQube token      (only when SONAR is ticked)
 //   relieflink-dev-vault  Secret file: the encrypted ReliefLink development vault
 //   ansible-vault-pass    Secret file: the password for the development vault
 //   jenkins-gmail-smtp    Username with password: Gmail address and app password
+
+// The seven images, in build order, and their source folders (as in deploy/images.sh).
+def allImages() {
+    return ['coordinator', 'storage-node', 'resource-service', 'request-service',
+            'matching-service', 'notification-service', 'client']
+}
+
+def folderOf(String image) {
+    return image == 'coordinator' ? 'storage-coordinator-service' : image
+}
+
+// Which of these images this build builds (and tests and scans), in the given order.
+def changedImages(List<String> images) {
+    def changed = (env.CHANGED_IMAGES ?: '').tokenize()
+    return images.findAll { changed.contains(it) }
+}
+
+def anyChanged(List<String> images) {
+    return !changedImages(images).isEmpty()
+}
+
+def changedFolders(List<String> images) {
+    return changedImages(images).collect { folderOf(it) }.join(' ')
+}
+
 def deployReliefLink() {
     withCredentials([file(credentialsId: 'relieflink-dev-vault', variable: 'RELIEFLINK_VAULT_FILE'),
                      file(credentialsId: 'ansible-vault-pass', variable: 'ANSIBLE_VAULT_PASSWORD_FILE')]) {
@@ -18,6 +50,7 @@ def deployReliefLink() {
                 "$RELIEFLINK_ANSIBLE/bin/ansible-playbook" deploy.yml \
                     -e "image_registry=$REGISTRY" \
                     -e "image_tag=$IMAGE_TAG" \
+                    -e "app_host=$APP_HOST" \
                     -e "relieflink_vault_file=$RELIEFLINK_VAULT_FILE"
             '''
         }
@@ -40,6 +73,26 @@ pipeline {
     }
 
     parameters {
+        string(name: 'DOCKERHUB_USER', defaultValue: 'humanoid2005',
+                description: 'Docker Hub account the images are pushed to and deployed from')
+        string(name: 'DOCKERHUB_CREDENTIALS', defaultValue: 'relieflink-dockerhub',
+                description: 'Id of the Jenkins "username with password" credential for that account')
+        string(name: 'IMAGE_PLATFORM', defaultValue: 'linux/amd64',
+                description: 'Platform the images are built for; must match the Minikube node')
+        string(name: 'TOOLS_PATH', defaultValue: '/snap/bin:/usr/local/go/bin:/usr/local/bin',
+                description: 'Folders put in front of PATH: where Go, k6, kubectl and minikube are installed')
+        string(name: 'MINIKUBE_PROFILE', defaultValue: 'relieflink-ci',
+                description: 'Minikube profile of the long-running cluster')
+        string(name: 'APP_HOST', defaultValue: 'relieflink.local',
+                description: 'Host name the Ingress serves the app on (Grafana and Prometheus on grafana. and prometheus. in front of it)')
+        string(name: 'CLUSTER_IP', defaultValue: '192.168.200.10',
+                description: 'Fixed IP of the long-running cluster, which /etc/hosts maps the host names to')
+        string(name: 'EMAIL_CREDENTIALS', defaultValue: 'jenkins-gmail-smtp',
+                description: 'Id of the Jenkins "username with password" credential for Gmail SMTP')
+        string(name: 'NOTIFY_EMAIL', defaultValue: '',
+                description: 'Who gets the build email (empty: the Gmail account itself)')
+        booleanParam(name: 'BUILD_ALL', defaultValue: false,
+                description: 'Test, scan and build every service, not only those changed since the last successful build')
         booleanParam(name: 'RUN_TESTS', defaultValue: true,
                 description: 'Run unit and integration tests and verify deployments in disposable Minikube')
         booleanParam(name: 'SONAR', defaultValue: true,
@@ -51,66 +104,91 @@ pipeline {
     }
 
     environment {
-        REGISTRY = 'iharshsinha'
-        MINIKUBE_PROFILE = 'relieflink-ci'
+        // The fallbacks cover the very first run, before Jenkins has read the parameters.
+        REGISTRY = "${params.DOCKERHUB_USER ?: 'humanoid2005'}"
+        MINIKUBE_PROFILE = "${params.MINIKUBE_PROFILE ?: 'relieflink-ci'}"
+        APP_HOST = "${params.APP_HOST ?: 'relieflink.local'}"
+        CLUSTER_IP = "${params.CLUSTER_IP ?: '192.168.200.10'}"
         IMAGE_TAG = "${env.BUILD_NUMBER}"
-        APP_HOST = 'relieflink.local' // app_host in deploy/ansible/group_vars/all.yml
     }
 
     stages {
-        stage('Configure Mac build tools') {
+        stage('Check build tools') {
             steps {
                 script {
-                    def nodeBin = sh(returnStdout: true, script: '''#!/bin/bash
-                        set -e
-                        source "$HOME/.nvm/nvm.sh" --no-use
-                        dirname "$(nvm which 22)"
-                    ''').trim()
-                    env.JAVA_HOME = '/opt/homebrew/opt/openjdk@21/libexec/openjdk.jdk/Contents/Home'
-                    env.PATH = "${env.JAVA_HOME}/bin:${nodeBin}:/opt/homebrew/bin:/usr/local/bin:${env.PATH}"
+                    env.PATH = "${params.TOOLS_PATH ?: '/snap/bin:/usr/local/go/bin:/usr/local/bin'}:${env.PATH}"
                 }
                 sh '''
                     git --version
-                    bash --version
                     go version
+                    java -version
                     mvn --version
                     node --version
                     npm --version
+                    python3 --version
                     docker info --format '{{.ServerVersion}}'
+                    docker buildx version
                 '''
             }
         }
 
         stage('Checkout') {
             steps {
-                checkout scm
+                script {
+                    def scmVars = checkout scm
+                    // Changes are counted from the last successful build, whose images are reused.
+                    def lastGood = currentBuild.previousSuccessfulBuild
+                    env.BASE_TAG = lastGood ? "${lastGood.number}" : ''
+                    env.BASE_COMMIT = (params.BUILD_ALL || !env.BASE_TAG) ? '' : (scmVars.GIT_PREVIOUS_SUCCESSFUL_COMMIT ?: '')
+                }
                 sh 'git log -1 --format="Building %h: %s (%an)"'
             }
         }
 
+        stage('Detect changed services') {
+            steps {
+                script {
+                    // Images are only reused from Docker Hub when this build pushes, so only then
+                    // does each unchanged one have to be there.
+                    env.REUSE_CHECK_TAG = params.PUSH_IMAGES == false ? '' : env.BASE_TAG
+                    env.CHANGED_IMAGES = sh(returnStdout: true,
+                            script: 'deploy/images.sh changed "$BASE_COMMIT" "$REUSE_CHECK_TAG"').trim()
+                    def changed = env.CHANGED_IMAGES.tokenize()
+                    env.REUSED_IMAGES = allImages().findAll { !changed.contains(it) }.join(' ')
+                    echo "Building: ${env.CHANGED_IMAGES ?: 'nothing'}"
+                    echo "Reusing from build ${env.BASE_TAG ?: '-'}: ${env.REUSED_IMAGES ?: 'nothing'}"
+                    currentBuild.description = "built: ${env.CHANGED_IMAGES ?: 'none'}"
+                }
+            }
+        }
+
         // Every test that needs no running system: unit tests, the Go HTTP tests (tests/) and the
-        // Spring Boot integration tests. Their coverage feeds SonarQube when enabled.
+        // Spring Boot integration tests, for the changed services. Their coverage feeds SonarQube.
         stage('Test') {
-            when { expression { params.RUN_TESTS || params.SONAR } }
+            when { expression { (params.RUN_TESTS || params.SONAR) && anyChanged(allImages()) } }
             parallel {
                 stage('Go') {
+                    when { expression { anyChanged(['coordinator', 'storage-node']) } }
                     steps {
-                        sh 'tests/run-tests.sh go'
+                        sh "tests/run-tests.sh go ${changedFolders(['coordinator', 'storage-node'])}"
                     }
                 }
                 // The Spring services in two lanes of two: four Maven builds at once, next to the
                 // running cluster and SonarQube, push a 16 GB machine into swap.
                 stage('Resource + Request Service') {
+                    when { expression { anyChanged(['resource-service', 'request-service']) } }
                     steps {
-                        sh 'tests/run-tests.sh java resource-service request-service'
+                        sh "tests/run-tests.sh java ${changedFolders(['resource-service', 'request-service'])}"
                     }
                 }
                 stage('Matching + Notification Service') {
+                    when { expression { anyChanged(['matching-service', 'notification-service']) } }
                     steps {
-                        sh 'tests/run-tests.sh java matching-service notification-service'
+                        sh "tests/run-tests.sh java ${changedFolders(['matching-service', 'notification-service'])}"
                     }
                 }
                 stage('Client') {
+                    when { expression { anyChanged(['client']) } }
                     steps {
                         dir('client') {
                             sh 'npm ci --no-audit --no-fund'
@@ -122,13 +200,16 @@ pipeline {
         }
 
         stage('Security scans') {
+            when { expression { anyChanged(['coordinator', 'storage-node', 'client']) } }
             parallel {
                 stage('Go: gosec, govulncheck') {
+                    when { expression { anyChanged(['coordinator', 'storage-node']) } }
                     steps {
-                        sh 'secops/scan.sh go'
+                        sh "secops/scan.sh go ${changedFolders(['coordinator', 'storage-node'])}"
                     }
                 }
                 stage('Client: npm audit') {
+                    when { expression { anyChanged(['client']) } }
                     steps {
                         sh 'secops/scan.sh client'
                     }
@@ -137,40 +218,45 @@ pipeline {
         }
 
         stage('SonarQube quality gates') {
-            when { expression { params.SONAR } }
+            when { expression { params.SONAR && anyChanged(allImages()) } }
             steps {
                 withCredentials([string(credentialsId: 'sonar-token', variable: 'SONAR_TOKEN')]) {
-                    sh '''
+                    sh """
                         docker compose -f local-setup/infra.compose.yml --profile secops up -d --wait sonarqube
-                        secops/scan.sh sonar
-                    '''
+                        secops/scan.sh sonar ${changedFolders(allImages())}
+                    """
                 }
             }
         }
 
-        // Four lanes, each building its images one after another. The Spring images compile
-        // with Maven inside Docker, so they go two per lane, as in the Test stage.
+        // Four lanes, each building its changed images one after another. The Spring images
+        // compile with Maven inside Docker, so they go two per lane, as in the Test stage.
         stage('Build images') {
+            when { expression { anyChanged(allImages()) } }
             environment {
-                DOCKER_DEFAULT_PLATFORM = 'linux/arm64'
+                DOCKER_DEFAULT_PLATFORM = "${params.IMAGE_PLATFORM ?: 'linux/amd64'}"
             }
             parallel {
                 stage('Images: Coordinator, Storage node') {
+                    when { expression { anyChanged(['coordinator', 'storage-node']) } }
                     steps {
-                        sh 'deploy/images.sh build "$IMAGE_TAG" coordinator storage-node'
+                        sh "deploy/images.sh build \"\$IMAGE_TAG\" ${changedImages(['coordinator', 'storage-node']).join(' ')}"
                     }
                 }
                 stage('Images: Resource, Request') {
+                    when { expression { anyChanged(['resource-service', 'request-service']) } }
                     steps {
-                        sh 'deploy/images.sh build "$IMAGE_TAG" resource-service request-service'
+                        sh "deploy/images.sh build \"\$IMAGE_TAG\" ${changedImages(['resource-service', 'request-service']).join(' ')}"
                     }
                 }
                 stage('Images: Matching, Notification') {
+                    when { expression { anyChanged(['matching-service', 'notification-service']) } }
                     steps {
-                        sh 'deploy/images.sh build "$IMAGE_TAG" matching-service notification-service'
+                        sh "deploy/images.sh build \"\$IMAGE_TAG\" ${changedImages(['matching-service', 'notification-service']).join(' ')}"
                     }
                 }
                 stage('Images: Client') {
+                    when { expression { anyChanged(['client']) } }
                     steps {
                         sh 'deploy/images.sh build "$IMAGE_TAG" client'
                     }
@@ -179,26 +265,30 @@ pipeline {
         }
 
         stage('Scan images (Trivy)') {
+            when { expression { anyChanged(allImages()) } }
             steps {
-                sh 'deploy/images.sh scan "$IMAGE_TAG"'
+                sh 'deploy/images.sh scan "$IMAGE_TAG" $CHANGED_IMAGES'
             }
         }
 
+        // Pushes the images built here, and gives the reused ones this build's tag on Docker Hub.
         stage('Push images') {
             when { expression { params.PUSH_IMAGES } }
             steps {
-                withCredentials([usernamePassword(credentialsId: 'relieflink-dockerhub',
+                withCredentials([usernamePassword(credentialsId: params.DOCKERHUB_CREDENTIALS ?: 'relieflink-dockerhub',
                         usernameVariable: 'DOCKER_USER', passwordVariable: 'DOCKER_TOKEN')]) {
                     sh '''
-                        DOCKER_HOST=${DOCKER_HOST:-$(docker context inspect --format '{{.Endpoints.docker.Host}}')}
-                        export DOCKER_HOST
-                        unset DOCKER_CONTEXT
                         export DOCKER_CONFIG
                         DOCKER_CONFIG=$(mktemp -d)
-                        trap 'rm -f -- "$DOCKER_CONFIG/config.json"; rmdir "$DOCKER_CONFIG"' EXIT
+                        trap 'rm -rf -- "$DOCKER_CONFIG"' EXIT
                         echo '{"auths":{"https://index.docker.io/v1/":{}}}' > "$DOCKER_CONFIG/config.json"
                         echo "$DOCKER_TOKEN" | docker login -u "$DOCKER_USER" --password-stdin
-                        deploy/images.sh push "$IMAGE_TAG"
+                        if [ -n "$CHANGED_IMAGES" ]; then
+                            deploy/images.sh push "$IMAGE_TAG" $CHANGED_IMAGES
+                        fi
+                        if [ -n "$REUSED_IMAGES" ]; then
+                            deploy/images.sh retag "$BASE_TAG" "$IMAGE_TAG" $REUSED_IMAGES
+                        fi
                     '''
                 }
             }
@@ -215,6 +305,8 @@ pipeline {
                 }
                 sh '''
                     mkdir -p "$(dirname "$KUBECONFIG")"
+                    kubectl version --client
+                    minikube version
                     if [ "$RUN_TESTS" = true ]; then k6 version; fi
                     python3 -m venv "$RELIEFLINK_ANSIBLE"
                     "$RELIEFLINK_ANSIBLE/bin/python" -m pip install ansible-core==2.22.1 kubernetes==37.0.3 PyYAML==6.0.5 jsonpatch==1.49
@@ -272,15 +364,17 @@ pipeline {
         stage('Deploy ReliefLink') {
             when { expression { params.PUSH_IMAGES && params.DEPLOY } }
             steps {
-                sh 'bash deploy/start-minikube.sh'
+                sh 'MINIKUBE_STATIC_IP="$CLUSTER_IP" bash deploy/start-minikube.sh'
                 script { deployReliefLink() }
             }
         }
 
-        stage('Open ReliefLink, Grafana and Prometheus') {
+        // The app is served at http://relieflink.local (and Grafana and Prometheus at grafana. and
+        // prometheus.relieflink.local) by the cluster's Ingress, at the fixed CLUSTER_IP.
+        stage('Check ReliefLink on relieflink.local') {
             when { expression { params.PUSH_IMAGES && params.DEPLOY } }
             steps {
-                sh 'bash deploy/forward-client.sh "$RELIEFLINK_CI_DIR"'
+                sh 'bash deploy/check-ingress.sh'
             }
         }
     }
@@ -302,12 +396,13 @@ pipeline {
                     def deployed = result == 'SUCCESS' && params.PUSH_IMAGES && params.DEPLOY
                     catchError(buildResult: 'SUCCESS', catchInterruptions: false,
                             message: 'Could not send the ReliefLink build email') {
-                        withCredentials([usernamePassword(credentialsId: 'jenkins-gmail-smtp',
+                        withCredentials([usernamePassword(credentialsId: params.EMAIL_CREDENTIALS ?: 'jenkins-gmail-smtp',
                                 usernameVariable: 'SMTP_USER', passwordVariable: 'SMTP_PASSWORD')]) {
-                            withEnv(["RELIEFLINK_BUILD_RESULT=${result}", "RELIEFLINK_DEPLOYED=${deployed}"]) {
+                            withEnv(["RELIEFLINK_BUILD_RESULT=${result}", "RELIEFLINK_DEPLOYED=${deployed}",
+                                     "RELIEFLINK_NOTIFY=${params.NOTIFY_EMAIL ?: ''}"]) {
                                 // Keep the mailer available even when SCM checkout fails.
                                 sh(label: 'Send build email', script: '''
-                                    |/opt/homebrew/bin/python3 - <<'PY'
+                                    |python3 - <<'PY'
                                     |import os
                                     |import smtplib
                                     |import ssl
@@ -320,15 +415,17 @@ pipeline {
                                     |
                                     |message = EmailMessage()
                                     |message["From"] = address
-                                    |message["To"] = address
+                                    |message["To"] = os.environ.get("RELIEFLINK_NOTIFY") or address
                                     |message["Subject"] = f"ReliefLink build #{build}: {result}"
                                     |body = [f"ReliefLink build #{build} finished with status {result}.",
-                                    |        f"Jenkins console: {console_url}"]
+                                    |        f"Jenkins console: {console_url}",
+                                    |        f"Images built: {os.environ.get('CHANGED_IMAGES') or 'none'}"]
                                     |if os.environ["RELIEFLINK_DEPLOYED"] == "true":
+                                    |    host = os.environ["APP_HOST"]
                                     |    body.extend([
-                                    |        "ReliefLink on the Jenkins Mac: http://localhost:8088",
-                                    |        "Grafana: http://localhost:3000",
-                                    |        "Prometheus: http://localhost:9090",
+                                    |        f"ReliefLink: http://{host}",
+                                    |        f"Grafana: http://grafana.{host}",
+                                    |        f"Prometheus: http://prometheus.{host}",
                                     |    ])
                                     |message.set_content("\\n".join(body))
                                     |

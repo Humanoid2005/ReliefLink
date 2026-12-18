@@ -4,9 +4,11 @@
 #
 #   secops/scan.sh            # go + client (no servers needed)
 #   secops/scan.sh go         # gosec (medium and above fail) + govulncheck
+#   secops/scan.sh go storage-node   # just the named Go module(s)
 #   secops/scan.sh client     # npm audit (high and above fail)
 #   secops/scan.sh sonar      # sends everything to SonarQube and checks its quality gates;
 #                             # run tests/run-tests.sh first, for the coverage it reports
+#   secops/scan.sh sonar client request-service   # just the named folders
 #   secops/scan.sh zap        # OWASP ZAP baseline scan of the running app
 #
 # sonar needs SonarQube running (docker compose -f local-setup/infra.compose.yml --profile secops up -d sonarqube)
@@ -40,7 +42,7 @@ need_go_tools() {
 
 scan_go() {
   need_go_tools
-  for m in "${GO_MODULES[@]}"; do
+  for m in "$@"; do
     step "$m: gosec"
     # The report (every finding, for SonarQube) never fails; the second run fails on medium and above.
     # No -quiet on the report run: with it, gosec writes no file at all when it finds nothing.
@@ -56,14 +58,19 @@ scan_client() {
   (cd "$ROOT/client" && npm audit --audit-level=high) || fail "client npm audit"
 }
 
+# The folders to analyse (all seven by default): the Spring services through Maven, the rest
+# through the scanner CLI.
 scan_sonar() {
   : "${SONAR_TOKEN:?set SONAR_TOKEN (http://localhost:9000 → My Account → Security)}"
-  for s in "${SPRING_SERVICES[@]}"; do
-    step "$s → SonarQube"
-    (cd "$ROOT/$s" && mvn -B -q -DskipTests "$SONAR_MAVEN" \
-      -Dsonar.host.url="$SONAR_HOST_URL" -Dsonar.token="$SONAR_TOKEN" -Dsonar.qualitygate.wait=true) || fail "$s quality gate"
+  (( $# )) || set -- "${SPRING_SERVICES[@]}" "${GO_MODULES[@]}" client
+  for dir in "$@"; do
+    [[ " ${SPRING_SERVICES[*]} " == *" $dir "* ]] || continue
+    step "$dir → SonarQube"
+    (cd "$ROOT/$dir" && mvn -B -q -DskipTests "$SONAR_MAVEN" \
+      -Dsonar.host.url="$SONAR_HOST_URL" -Dsonar.token="$SONAR_TOKEN" -Dsonar.qualitygate.wait=true) || fail "$dir quality gate"
   done
-  for dir in "${GO_MODULES[@]}" client; do
+  for dir in "$@"; do
+    [[ " ${SPRING_SERVICES[*]} " == *" $dir "* ]] && continue
     step "$dir → SonarQube"
     # As the calling user, so nothing it writes is owned by someone else. The image's own
     # /tmp/.scannerwork belongs to its user (1000), so the scanner gets a fresh work folder.
@@ -90,10 +97,10 @@ scan_zap() {
 }
 
 case "${1:-all}" in
-  all) scan_go; scan_client ;;
-  go) scan_go ;;
+  all) scan_go "${GO_MODULES[@]}"; scan_client ;;
+  go) shift; (( $# )) || set -- "${GO_MODULES[@]}"; scan_go "$@" ;;
   client) scan_client ;;
-  sonar) scan_sonar ;;
+  sonar) shift; scan_sonar "$@" ;;
   zap) scan_zap ;;
   *) echo "usage: $0 [all|go|client|sonar|zap]" >&2; exit 2 ;;
 esac

@@ -127,7 +127,7 @@ In [`documentation/`](documentation/), in four folders. New here? Start with [SE
 
 | Document | What's in it |
 |---|---|
-| [PIPELINE.md](documentation/ci-cd/PIPELINE.md) | The Jenkins CI/CD pipeline: the 10 stages from checkout to tests, security scans, image builds, Trivy, push, Ansible deploy and checks on the live deployment, plus parameters, credentials and how to set up the job. |
+| [PIPELINE.md](documentation/ci-cd/PIPELINE.md) | The Jenkins CI/CD pipeline: building only the services that changed, tests, security scans, image builds, Trivy, push, verification on a disposable cluster and the Ansible deploy, plus parameters, credentials and how to set up the job on Linux. |
 | [SECOPS.md](documentation/ci-cd/SECOPS.md) | The security gates (SonarQube, gosec, govulncheck, npm audit, Trivy, OWASP ZAP), what they caught, accepted risks, and the protections built into the code, images, pods and network. |
 
 ### [Tests](documentation/tests/): how it is tested

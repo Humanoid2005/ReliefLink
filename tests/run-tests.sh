@@ -4,6 +4,7 @@
 #
 #   tests/run-tests.sh            # go + java + client
 #   tests/run-tests.sh go         # both Go modules: unit tests and the HTTP tests in tests/
+#   tests/run-tests.sh go storage-node        # just the named module(s)
 #   tests/run-tests.sh java       # the four Spring services: unit and Spring Boot integration tests
 #   tests/run-tests.sh java request-service   # just the named service(s)
 #   tests/run-tests.sh client     # the React client (vitest)
@@ -22,7 +23,7 @@ step() { printf '\n== %s\n' "$*"; }
 fail() { failed+=("$1"); printf '   FAILED: %s\n' "$1"; }
 
 test_go() {
-  for m in "${GO_MODULES[@]}"; do
+  for m in "$@"; do
     step "$m: tests with coverage"
     (cd "$ROOT/$m" && go test -coverprofile=coverage.out -coverpkg=./... ./...) || fail "$m tests"
   done
@@ -43,8 +44,8 @@ test_client() {
 }
 
 case "${1:-all}" in
-  all) test_go; test_java "${SPRING_SERVICES[@]}"; test_client ;;
-  go) test_go ;;
+  all) test_go "${GO_MODULES[@]}"; test_java "${SPRING_SERVICES[@]}"; test_client ;;
+  go) shift; (( $# )) || set -- "${GO_MODULES[@]}"; test_go "$@" ;;
   java) shift; (( $# )) || set -- "${SPRING_SERVICES[@]}"; test_java "$@" ;;
   client) test_client ;;
   *) echo "usage: $0 [all|go|java|client]" >&2; exit 2 ;;
