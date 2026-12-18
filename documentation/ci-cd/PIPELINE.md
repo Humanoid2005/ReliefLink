@@ -167,10 +167,20 @@ every checkout log.
 1. Install Jenkins with the *Pipeline*, *Git*, *GitHub*, *Credentials Binding* and *JUnit*
    plugins. Add the `jenkins` user to the `docker` group (`sudo usermod -aG docker jenkins`,
    then restart Jenkins).
-2. Install Docker with buildx, Go, JDK 21, Maven, Node 20+, Python 3 with `venv`, kubectl,
-   minikube, k6 and `lsof`. If any of them is outside `/usr/bin`, add its folder to `TOOLS_PATH`.
+2. Install the tools (Ubuntu 24.04; Docker Engine with the buildx plugin, kubectl and minikube
+   as in [SETUP.md](../deployment/SETUP.md)):
+   ```bash
+   sudo apt install openjdk-21-jdk maven python3-venv
+   sudo snap install go --classic && sudo snap install k6
+   ```
+   Node 20 comes from NodeSource (Ubuntu's own `nodejs` package is too old for the client build).
+   Jenkins does not read your shell profile: if a tool is outside `/usr/bin`, add its folder to
+   `TOOLS_PATH` (the default already covers `/snap/bin` and `/usr/local/bin`). The pipeline runs
+   the k6 binary inside the snap directly, because the snap's `k6` command refuses to run inside
+   the Jenkins service. Deployment tools come from a virtual environment the pipeline creates:
+   ansible-core 2.21, the newest line that runs on Ubuntu's Python 3.12.
 3. Add the credentials above (the first three; the email one only if you want build emails).
-4. Create a **Pipeline** job named `ReliefLink_Pipeline` with *Pipeline script from SCM*: Git,
+4. Create a **Pipeline** job named `ReliefLink` with *Pipeline script from SCM*: Git,
    the repository URL, branch `*/main`, script path `Jenkinsfile`. Tick *GitHub hook trigger for
    GITScm polling* and add the webhook in the GitHub repository's settings.
 5. Point the host names at the live cluster's fixed IP, once (replace any older `relieflink.local`

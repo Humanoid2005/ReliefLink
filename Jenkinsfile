@@ -315,8 +315,9 @@ pipeline {
                     if [ "$RUN_TESTS" = true ]; then
                         if [ -x /snap/k6/current/bin/k6 ]; then /snap/k6/current/bin/k6 version; else k6 version; fi
                     fi
+                    # ansible-core 2.21 is the newest line that runs on Python 3.12 (Ubuntu 24.04's)
                     python3 -m venv "$RELIEFLINK_ANSIBLE"
-                    "$RELIEFLINK_ANSIBLE/bin/python" -m pip install ansible-core==2.22.1 kubernetes==37.0.3 PyYAML==6.0.5 jsonpatch==1.49
+                    "$RELIEFLINK_ANSIBLE/bin/python" -m pip install ansible-core==2.21.7 kubernetes==37.0.3 PyYAML==6.0.5 jsonpatch==1.49
                     "$RELIEFLINK_ANSIBLE/bin/ansible-galaxy" collection install kubernetes.core:7.0.0 -p "$ANSIBLE_COLLECTIONS_PATH"
                 '''
             }
