@@ -309,7 +309,9 @@ pipeline {
                     mkdir -p "$(dirname "$KUBECONFIG")"
                     kubectl version --client
                     minikube version
-                    if [ "$RUN_TESTS" = true ]; then k6 version; fi
+                    # The k6 snap's launcher refuses to run inside the Jenkins service; the binary
+                    # in the snap works (tests/k6/run-functional.sh falls back to it the same way).
+                    if [ "$RUN_TESTS" = true ]; then k6 version || /snap/k6/current/bin/k6 version; fi
                     python3 -m venv "$RELIEFLINK_ANSIBLE"
                     "$RELIEFLINK_ANSIBLE/bin/python" -m pip install ansible-core==2.22.1 kubernetes==37.0.3 PyYAML==6.0.5 jsonpatch==1.49
                     "$RELIEFLINK_ANSIBLE/bin/ansible-galaxy" collection install kubernetes.core:7.0.0 -p "$ANSIBLE_COLLECTIONS_PATH"
