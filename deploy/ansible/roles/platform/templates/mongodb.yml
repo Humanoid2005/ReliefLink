@@ -23,6 +23,10 @@ spec:
     metadata:
       labels:
         app: mongodb
+      annotations:              # Prometheus scrapes the exporter sidecar below
+        prometheus.io/scrape: 'true'
+        prometheus.io/port: '9216'
+        prometheus.io/path: /metrics
     spec:
       securityContext:
         runAsUser: 999          # the image's mongodb user
@@ -53,6 +57,31 @@ spec:
           volumeMounts:
             - name: data
               mountPath: /data/db
+        # Operation and connection metrics for the Storage tier dashboard, the same exporter as the
+        # local stack; --compatible-mode keeps the metric names the dashboards use
+        - name: mongodb-exporter
+          image: percona/mongodb_exporter:0.44.0
+          args: ["--mongodb.uri=mongodb://localhost:27017/admin", "--collect-all", "--compatible-mode"]
+          env:
+            - name: MONGODB_USER
+              valueFrom:
+                secretKeyRef: { name: relieflink-secrets, key: MONGO_USERNAME }
+            - name: MONGODB_PASSWORD
+              valueFrom:
+                secretKeyRef: { name: relieflink-secrets, key: MONGO_PASSWORD }
+          ports:
+            - containerPort: 9216
+          readinessProbe:
+            httpGet: { path: /metrics, port: 9216 }
+            periodSeconds: 30
+            timeoutSeconds: 10
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities: { drop: [ALL] }
+          resources:
+            requests: { cpu: 10m, memory: 32Mi }
+            limits: { memory: 64Mi }
   volumeClaimTemplates:
     - metadata:
         name: data

@@ -36,7 +36,7 @@ MONITORING=1 local/run-all.sh
 | Coordinator | `/metrics` | `relieflink_shard_has_primary`, `relieflink_shard_term`, `relieflink_shard_election_open`, `relieflink_shard_election_blocked`, `relieflink_storage_nodes{shard,state}`, `relieflink_storage_node_is_primary{shard,node}`, `relieflink_http_requests_total{route,method,code}`, `relieflink_http_request_duration_seconds` |
 | Storage nodes | `/metrics` | `relieflink_http_requests_total`, `relieflink_http_request_duration_seconds` |
 | RabbitMQ | `:15692/metrics`, `/metrics/detailed` | queue depths (`rabbitmq_detailed_queue_messages{queue}`), consumers |
-| MongoDB | `mongodb_exporter :9216` | operations, connections |
+| MongoDB | `mongodb_exporter :9216` (a sidecar in the MongoDB pod on Kubernetes) | `mongodb_op_counters_total{type}`, `mongodb_connections{state}` |
 
 These endpoints are for Prometheus only: the ingress never routes `/actuator` or `/metrics`.
 Labels never hold record keys or IDs (the Go middleware labels by route pattern), so the number of

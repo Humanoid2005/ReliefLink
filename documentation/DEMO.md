@@ -167,7 +167,7 @@ family into its shelter at Kalamandira. Each handover is confirmed with a 6-digi
 
 ## 6. Grafana
 
-**Services:** every service up, plus traffic, errors, latency and JVM memory, CPU and threads for the Spring services, and the Go coordinator and storage nodes. (MongoDB shows "No data" because nothing exports its metrics in Kubernetes.)
+**Services:** every service up, plus traffic, errors, latency and JVM memory, CPU and threads for the Spring services, and the Go coordinator and storage nodes.
 
 ![Services dashboard](assets/screenshots/50-grafana-services.png)
 
@@ -175,7 +175,7 @@ family into its shelter at Kalamandira. Each handover is confirmed with a 6-digi
 
 ![Requests and matching dashboard](assets/screenshots/51-grafana-requests-and-matching.png)
 
-**Storage tier:** the primary of each of the 3 shards, writable shards, node roles, and the coordinator's and storage nodes' operations and latency.
+**Storage tier:** the primary of each of the 3 shards, writable shards, node roles, the coordinator's and storage nodes' operations and latency, and MongoDB's operations and connections.
 
 ![Storage tier dashboard](assets/screenshots/52-grafana-storage-tier.png)
 

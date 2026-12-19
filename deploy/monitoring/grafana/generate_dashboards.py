@@ -130,7 +130,7 @@ b.add(ts("Refused and failed operations", [('sum by (route, code) (rate(reliefli
          desc="409: a compare-and-set lost to a newer write (normal under contention). 503: no primary for the shard."), 12, 8)
 b.add(ts("Storage node operations per second", [('sum by (node) (rate(relieflink_http_requests_total{service="storage-node"}[$__rate_interval]))', "{{node}}")], "reqps"), 12, 8)
 b.row("MongoDB")
-b.add(ts("Operations per second", [('sum by (legacy_op_type) (rate(mongodb_op_counters_total[$__rate_interval]))', "{{legacy_op_type}}")], "ops"), 12, 7)
+b.add(ts("Operations per second", [('sum by (type) (rate(mongodb_op_counters_total[$__rate_interval]))', "{{type}}")], "ops"), 12, 7)
 b.add(ts("Connections", [('mongodb_connections{state="current"}', "current")]), 12, 7)
 b.write()
 

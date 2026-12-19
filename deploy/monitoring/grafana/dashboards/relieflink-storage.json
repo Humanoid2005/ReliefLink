@@ -857,8 +857,8 @@
             "type": "prometheus",
             "uid": "prometheus"
           },
-          "expr": "sum by (legacy_op_type) (rate(mongodb_op_counters_total[$__rate_interval]))",
-          "legendFormat": "{{legacy_op_type}}"
+          "expr": "sum by (type) (rate(mongodb_op_counters_total[$__rate_interval]))",
+          "legendFormat": "{{type}}"
         }
       ],
       "fieldConfig": {

@@ -11,7 +11,7 @@ flowchart LR
     spring["4 Spring services<br/>/actuator/prometheus"]
     go["Coordinator + 6 storage nodes<br/>/metrics"]
     mq["RabbitMQ<br/>:15692/metrics"]
-    mongo["MongoDB<br/>mongodb-exporter :9216<br/>(local only)"]
+    mongo["MongoDB<br/>mongodb-exporter :9216"]
   end
 
   spring & go & mq & mongo -->|scrape every 10 s| prom["Prometheus :9090<br/>13 alert rules"]
@@ -45,7 +45,7 @@ The metrics endpoints are only for Prometheus: the ingress never routes `/actuat
 | Coordinator | `/metrics` | per shard: has a primary, term, election open or blocked; nodes by state (active, pending, down); which node is primary; storage requests by route, latency |
 | Storage nodes | `/metrics` | requests by route and status, latency |
 | RabbitMQ | `:15692/metrics`, `/metrics/detailed` | queue depths (`matching.requests`, retry queues, `matching.dead`), consumers |
-| MongoDB (local) | `mongodb-exporter` | operations, connections |
+| MongoDB | `mongodb-exporter` (a sidecar in the MongoDB pod on Kubernetes) | operations by type, connections |
 
 Metric labels never hold IDs or record keys, so the number of time series stays small.
 
