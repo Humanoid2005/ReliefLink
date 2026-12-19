@@ -103,7 +103,7 @@ The full architecture with the diagram: [ARCHITECTURE.md](documentation/architec
 
 ## 3. Documentation
 
-In [`documentation/`](documentation/), in four folders. New here? Start with [SETUP.md](documentation/deployment/SETUP.md).
+In [`documentation/`](documentation/), in four folders. New here? Start with [SETUP.md](documentation/deployment/SETUP.md). To see the app working, with screenshots of all three roles, Grafana and Prometheus: [DEMO.md](documentation/DEMO.md).
 
 ### [Architecture](documentation/architecture/): what the system is and how it works
 
